@@ -1,11 +1,7 @@
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const { catalog, loadAddon } = require('./helpers/addon.cjs');
-const bundledCatalogPath = path.join(__dirname, '../data/data.min.json');
-const bundledCatalog = existsSync(bundledCatalogPath) ? require(bundledCatalogPath) : null;
-const noBundledCatalog = 'Rules submodule is not checked out';
+const bundledCatalog = require('../rules/data.minify.json');
 
 // Each template exercises the actual first capture of one catalog rule. These
 // URLs are passed to the add-on's test harness and never fetched.
@@ -120,12 +116,12 @@ const targets = [
   ['invalid escaped byte in an encoded HTTPS target', encodeURIComponent(targetWithInvalidByte), null],
 ];
 
-const catalogSpecs = [['public catalog fixture', catalog], ['bundled rules submodule', bundledCatalog]];
+const catalogSpecs = [['public catalog fixture', catalog], ['bundled catalog', bundledCatalog]];
 const redirectProviders = rules => Object.entries(rules.providers).filter(([, provider]) => provider.redirections?.length);
 const legacyRedditPattern = String.raw`^https?:\/\/(?:[a-z0-9-]+\.)*?reddit.com`;
 
 for (const [label, rules] of catalogSpecs) {
-  test(`exercise every redirect rule in the ${label}`, { skip: rules === null && noBundledCatalog }, async t => {
+  test(`exercise every redirect rule in the ${label}`, async t => {
     const addon = await loadAddon({ rules });
 
     for (const [name, provider] of redirectProviders(rules)) {
@@ -173,8 +169,7 @@ for (const [label, rules] of catalogSpecs) {
 }
 
 test('the matrix accounts for redirect providers', () => {
-  const availableCatalogs = catalogSpecs.filter(([, rules]) => rules !== null);
-  const testedProviders = new Set(availableCatalogs.flatMap(([, rules]) => redirectProviders(rules).map(([name]) => name)));
+  const testedProviders = new Set(catalogSpecs.flatMap(([, rules]) => redirectProviders(rules).map(([name]) => name)));
   for (const name of testedProviders) assert(Object.hasOwn(wrappers, name), `missing wrapper for ${name}`);
-  if (bundledCatalog) assert.equal(testedProviders.size, Object.keys(wrappers).length);
+  assert.equal(testedProviders.size, Object.keys(wrappers).length);
 });

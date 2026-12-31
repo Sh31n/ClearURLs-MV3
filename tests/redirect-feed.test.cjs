@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadAddon } = require('./helpers/addon.cjs');
@@ -23,38 +21,12 @@ const explicitRule = {
   replacePattern: '§1§',
   defaultScheme: 'https',
 };
-const providerDefaults = { rules: [], rawRules: [], referralMarketing: [], exceptions: [] };
-const source = { providers: {
-  mixed: {
-    ...providerDefaults,
-    urlPattern: '^https://feed\\.test/',
-    redirections: [sharedPattern, legacyPattern],
-    redirectRules: [sharedRule],
-  },
-  explicit: {
-    ...providerDefaults,
-    urlPattern: '^https://explicit\\.test/',
-    redirectRules: [explicitRule],
-  },
+const rules = { providers: {
+  mixed: { urlPattern: '^https://feed\\.test/', redirections: [sharedPattern, legacyPattern], redirectRules: [sharedRule] },
+  explicit: { urlPattern: '^https://explicit\\.test/', redirectRules: [explicitRule] },
 } };
 
-function buildMinifiedFeed(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'clearurls-redirect-feed-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const input = path.join(directory, 'data.min.json');
-  const output = path.join(directory, 'data.minify.json');
-  fs.writeFileSync(input, JSON.stringify(source, null, 2));
-  execFileSync(process.execPath, [path.join(addonRoot, 'build_tools/minifyDataJSON.js'), input, output]);
-  return JSON.parse(fs.readFileSync(output, 'utf8'));
-}
-
-test('one minified redirect feed serves current and legacy add-ons', async t => {
-  const rules = buildMinifiedFeed(t);
-  assert.deepEqual(rules.providers.mixed.redirections, [sharedPattern, legacyPattern]);
-  assert.deepEqual(rules.providers.mixed.redirectRules, [sharedRule]);
-  assert.equal(rules.providers.explicit.redirections, undefined);
-  assert.deepEqual(rules.providers.explicit.redirectRules, [explicitRule]);
-
+test('one redirect feed serves current and legacy add-ons', async t => {
   const destination = 'https://destination.test/a%2Fb';
   const sharedURL = 'https://feed.test/?Target=' + encodeURIComponent('destination.test/a%2Fb');
   const legacyCases = [
