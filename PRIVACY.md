@@ -3,4 +3,6 @@ We do not collect any of your usage data. Furthermore, ClearURLs has no home ser
 
 The only time ClearURLs connects to a remote server (gitlab.io or github.io) is to update the rules file and the associated hash file. You can replace the default update address (_rules1.clearurls.xyz_/_rules2.clearurls.xyz_) with your address at any time in the settings.
 
+Everything else happens on your computer: the addresses that are cleaned, also when you copy them, your own rules, the sites where the add-on is off, the statistics and the log.
+
 The project and the rule file are currently hosted on gitlab.com and github.com, which is owned by GitLab Inc. and GitHub Inc. Thus they are unrelated to ClearURLs. The _rules1.clearurls.xyz_ and _rules2.clearurls.xyz_ addresses are just CNAME records and thus we got no information about the request.

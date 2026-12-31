@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.29.0 MV3] - 2026-12-31
+
+### Added
+- Clean addresses when copying: "Copy link address" in the menu of the browser, and the share buttons of about 40 large sites. Can be switched off in the settings
+- Own rules: `name` removes a parameter everywhere, `name@example.com` only on that site. In the settings, in the cleaning tool, and in export and import
+- The cleaning tool explains each address: what was removed, by which rule, and what is left. A click makes an own rule of a parameter that is left
+- Links that lead through another page are opened at once for Steam, TikTok, Bing, Threads, VK, OK, Telegram, Medium, Disqus, DonanımHaber, AMP pages, sponsored products of Amazon and others
+- Many more tracking parameters: 131 entries for all sites, most of them for several names (advertising networks, newsletters, statistics, affiliate networks) and rules for about 85 sites
+
+### Changed
+- Smaller: libraries, fonts, images, texts and code that nothing used were removed. The scripts of the pages are in `core_js/pages`, those for web pages in `core_js/content`
+
+### Fixed
+- If two rules for the same site overlapped, the browser could use only one of them for the request
+
 ## [1.28.3 MV3] - 2026-12-31
 
 ### Changed
