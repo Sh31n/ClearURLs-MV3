@@ -496,6 +496,9 @@ const groups = {
     const open = async url => { b.requests.length = 0; await page.goto(url).catch(() => {}); };
     const served = async url => { await open(url); return b.requests.map(r => r.url); };
 
+    // Waits for the target, or the next navigation would be mixed up with this one.
+    const opens = async (url, target) => { await open(url); await page.waitForURL(target); assert.deepEqual(b.requests.map(r => r.url), [target]); };
+
     await check('number of rules', async () => {
       const [all, regex] = await b.run(async () => { const r = await chrome.declarativeNetRequest.getDynamicRules(); return [r.length, r.filter(x => x.condition.regexFilter).length]; });
       console.log(`     ${all} network rules, ${regex} with a regular expression`);
@@ -530,8 +533,8 @@ const groups = {
       const target = 'https://b.example/a?b=1', t = encodeURIComponent(target);
       for (const url of [`https://steamcommunity.com/linkfilter/?u=${t}`, `https://l.threads.com/?u=${t}&e=x`, `https://www.bing.com/ck/a?!&&p=a&u=a1${Buffer.from(target).toString('base64url')}&ntb=1`,
         `https://forum.donanimhaber.com/ExternalLinkRedirect?module=x&url=${t}`, `https://disq.us/url?url=${t}%3AQl8fabcdefghijklmnopqrstuvw&cuid=1`,
-        `https://www.tiktok.com/link/v2?aid=1&target=${t}`, `https://click.redditmail.com/CL0/${t}/1/0100018f-ab-1/x=1`]) { await open(url); await until(() => b.requests.map(r => r.url), [target]); }
-      await open('https://www.amazon.com.tr/sspa/click?spc=1&url=%2FX%2Fdp%2FB01%2Fref%3Dsr_1'); await until(() => b.requests.map(r => r.url), ['https://www.amazon.com.tr/X/dp/B01']);
+        `https://www.tiktok.com/link/v2?aid=1&target=${t}`, `https://click.redditmail.com/CL0/${t}/1/0100018f-ab-1/x=1`]) await opens(url, target);
+      await opens('https://www.amazon.com.tr/sspa/click?spc=1&url=%2FX%2Fdp%2FB01%2Fref%3Dsr_1', 'https://www.amazon.com.tr/X/dp/B01');
       const detours = [];
       page.on('framenavigated', frame => { if (frame.url().startsWith('chrome-extension:')) detours.push(frame.url()); });
       const urls = ['https://www.amazon.com/dp/B01?psc=1', 'https://steamcommunity.com/app/1', 'https://www.bing.com/search?q=a', 'https://www.tiktok.com/@a', 'https://vk.com/feed', 'https://email.stripe.com/x', 'https://t.me/a', 'https://medium.com/@a/b'];
