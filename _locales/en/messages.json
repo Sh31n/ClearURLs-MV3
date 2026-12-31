@@ -1,24 +1,4 @@
 {
-    "hash_status_code_1": {
-        "message": "up to date",
-        "description": "This status code says, that no update is available for the ClearURLs rules and everything is up to date."
-    },
-    "hash_status_code_2": {
-        "message": "updated",
-        "description": "This status code says, that the ClearURLs rules are successfully updated."
-    },
-    "hash_status_code_3": {
-        "message": "update available",
-        "description": "This status code says, that an update is available for the ClearURLs rules."
-    },
-    "hash_status_code_4": {
-        "message": "error",
-        "description": "This status code says, that the ClearURLs could not be started correctly."
-    },
-    "hash_status_code_5": {
-        "message": "Oops something went wrong!",
-        "description": "This status code says, that an error occurred while updating the ClearURLs rules."
-    },
     "log_redirect": {
         "message": "This url is redirected",
         "description": "This string is used on redirections in the ClearURLs log."
@@ -111,10 +91,6 @@
         "message": "Reset the global statistics",
         "description": "This string is used as title for the statistics reset button on the popup page."
     },
-    "popup_html_rules_status_head": {
-        "message": "Rules-Status",
-        "description": "This string is used as title for the rules-status section on the popup page."
-    },
     "popup_html_log_head": {
         "message": "Log",
         "description": "This string is used as name for the log button on the popup page."
@@ -194,22 +170,6 @@
     "error_report_url": {
         "message": "It seems like this URL has already been reported.",
         "description": "Note: Currently not used."
-    },
-    "donate_dialog_title": {
-        "message": "Please consider donating",
-        "description": "This string is used as title for the donation dialog."
-    },
-    "donate_dialog_message": {
-        "message": "Thank you for using ClearURLs. Your support is a great encouragement for the continued development of this add-on. If you like ClearURLs, please consider making a donation.",
-        "description": "This string is used as message in the donation dialog."
-    },
-    "donate_dialog_close": {
-        "message": "Close donation dialog",
-        "description": "This string is used as label for the donation dialog close button."
-    },
-    "donate_button": {
-        "message": "A donation for the ClearURLs creator.",
-        "description": "This string is used to refer to a donation page."
     },
     "clipboard_copy_link": {
         "message": "Copy Clean Link Location",
@@ -359,10 +319,6 @@
         "message": "Filters ETag headers. Hint: Cache must be cleared before first use.",
         "description": "This string is used as title for the ETag header filtering switch"
     },
-    "popup_html_rules_status_head_title": {
-        "message": " ",
-        "description": "not needed, only to prevent exceptions"
-    },
     "popup_html_statistics_percentage_title": {
         "message": " ",
         "description": "not needed, only to prevent exceptions"
@@ -414,5 +370,29 @@
     "redirect_html_original": {
         "message": "The target could not be read. This link opens the original address, which can contain tracking:",
         "description": "Shown on the page for redirections if the target is unknown."
+    },
+    "popup_html_cleaning_tool": {
+        "message": "Cleaning tool"
+    },
+    "popup_html_settings": {
+        "message": "Settings"
+    },
+    "popup_html_theme_dark": {
+        "message": "Theme: dark"
+    },
+    "popup_html_theme_light": {
+        "message": "Theme: light"
+    },
+    "popup_html_statistics_reset_confirm": {
+        "message": "Sure? Click again"
+    },
+    "statistics_since": {
+        "message": "since $1"
+    },
+    "statistics_since_before": {
+        "message": "since before $1"
+    },
+    "statistics_paused": {
+        "message": "paused, $1"
     }
 }

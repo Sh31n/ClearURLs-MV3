@@ -134,8 +134,67 @@ test('sites: which requests belong to a page', async () => {
   assert.equal(part({ type: 'image', url: 'https://off.example/', initiator: 'https://on.example', tabId: -1 }), false);
   assert.equal(await part({ type: 'image', url: 'https://cdn.example/', initiator: 'https://frame.example', tabId: 1 }), true);
   assert.equal(await part({ type: 'image', url: 'https://off.example/', initiator: 'https://on.example', tabId: 2 }), false);
-  assert.equal(part({ frameId: 0, url: 'https://off.example/', tabId: 1 }), true);
-  assert.equal(await part({ frameId: 3, url: 'https://frame.example/', tabId: 1 }), true);
+  assert.equal(await part({ type: 'sub_frame', frameId: 3, url: 'https://frame.example/', tabId: 1 }), true);
+});
+
+test('permissions: nothing that shows a warning besides the access to all sites', () => {
+  const { permissions, optional_permissions, host_permissions } = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.deepEqual(permissions, ['contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage', 'unlimitedStorage', 'webRequest']);
+  assert.equal(optional_permissions, undefined);
+  assert.deepEqual(host_permissions, ['<all_urls>']);
+  for (const file of [...fs.readdirSync(path.join(root, 'core_js')).filter(name => name.endsWith('.js')).map(name => 'core_js/' + name), 'clearurls.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /\b(?:webNavigation|downloads)\./, file);
+  }
+});
+
+test('address: new pages, changes by a script and jumps inside of a page', () => {
+  const { context } = createContext();
+  const change = url => context.getAddressChange(1, url);
+  const load = url => { vm.runInContext('loadedAddresses', context).set(1, url); return change(url); };
+  assert.equal(load('https://a.example/one#x'), 'loaded');
+  assert.equal(change('https://a.example/one#x'), null, 'a frame was loaded');
+  assert.equal(change('https://a.example/one#y'), null, 'a jump');
+  assert.equal(change('https://a.example/one?a=1#y'), 'changed');
+  assert.equal(change('https://a.example/two'), 'changed');
+  assert.equal(load('https://a.example/two'), 'loaded', 'reload');
+  assert.equal(context.getAddressChange(2, 'https://a.example/two'), 'changed', 'another tab');
+});
+
+test('address: a frame that still shows its old page is tried again, a page is not', async () => {
+  for (const [frameId, tries] of [[0, 1], [3, 4]]) {
+    let calls = 0;
+    const { context } = createContext({ globals: { setTimeout: fn => setImmediate(fn) } });
+    vm.runInContext("storage.ClearURLsData = { providers: { a: { urlPattern: '.*', rules: ['utm_source'] } } }; start();", context);
+    context.browser.scripting.executeScript = async () => { calls++; return [{ result: false }]; };
+    context.historyCleaner({ url: 'https://a.example/#utm_source=1', tabId: 1, frameId });
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+    assert.equal(calls, tries);
+  }
+});
+
+test('badge: the number of the browser is increased, the one of a page waits for its address', async () => {
+  let text = '';
+  const { context } = createContext({ settings: { badgedStatus: true } });
+  Object.assign(context.browser.action, { getBadgeText: async () => text, setBadgeText: async details => { text = details.text; } });
+  const wait = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
+  for (let i = 0; i < 3; i++) context.increaseBadged(true, null), context.changeBadge(1, 1);
+  await wait();
+  assert.equal(text, '3');
+  vm.runInContext('increaseCleanedCounter = () => {}', context);
+  context.increaseBadged(false, { type: 'main_frame', tabId: 1, url: 'https://b.example/?utm_source=1' });
+  context.handlePageRequest(1, 'https://b.example/#x');
+  context.handlePageAddress(1, 'https://a.example/other', false);
+  await wait();
+  assert.equal(text, '3', 'the old page changed its address meanwhile');
+  text = ''; // a new page
+  context.handlePageAddress(1, 'https://b.example/#y', false);
+  context.handlePageAddress(1, 'https://b.example/#y', true);
+  await wait();
+  assert.equal(text, '1');
+  context.storage.badgedStatus = false;
+  context.changeBadge(1, 1);
+  await wait();
+  assert.equal(text, '');
 });
 
 test('bypass: only for one URL in one tab', () => {
@@ -146,10 +205,12 @@ test('bypass: only for one URL in one tab', () => {
   assert.equal(rule.priority, vm.runInContext('DNR_PRIORITY.bypass', context));
 });
 
-test('texts of the new parts exist in English and are used', () => {
+test('texts of the new parts exist', () => {
   const messages = JSON.parse(fs.readFileSync(path.join(root, '_locales/en/messages.json'), 'utf8'));
   for (const key of ['popup_html_configs_switch_site', 'disabled_sites', 'disabled_sites_empty', 'disabled_sites_remove',
-    'redirect_html_target', 'redirect_html_original']) assert.ok(messages[key].message, key);
+    'redirect_html_target', 'redirect_html_original',
+    'popup_html_cleaning_tool', 'popup_html_settings', 'popup_html_theme_dark', 'popup_html_theme_light', 'popup_html_statistics_reset_confirm',
+    'statistics_since', 'statistics_since_before', 'statistics_paused']) assert.ok(messages[key].message, key);
 });
 
 // The page for redirections, with a clock of our own.

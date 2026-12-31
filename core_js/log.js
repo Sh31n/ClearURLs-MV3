@@ -52,7 +52,6 @@ function getLog()
             return b.timestamp - a.timestamp;
         });
 
-        let lang = getUILanguageCode();
         let dataTableOptions = {
             "data": log.log,
             "columns": [
@@ -82,47 +81,8 @@ function getLog()
             "pageLength": 10
         };
 
-        return loadDataTableTranslation(lang).then((language) => {
-            dataTableOptions.language = language;
-            $('#logTable').DataTable(dataTableOptions).order([3, 'desc']).draw();
-        });
+        $('#logTable').DataTable(dataTableOptions).order([3, 'desc']).draw();
     }).catch(handleError);
-}
-
-/**
- * Get the two-letter language code of the browser's UI language
- */
-function getUILanguageCode() {
-    let lang = browser.i18n.getUILanguage();
-    return lang.substring(0, 2).toLowerCase();
-}
-
-/**
- * Load a DataTable translation, falling back to its English defaults.
- */
-function loadDataTableTranslation(lang) {
-    if (lang === "en") {
-        return Promise.resolve({});
-    }
-
-    return fetch(getDataTableTranslation(lang))
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            return response.json();
-        })
-        .catch((error) => {
-            console.warn(`Could not load DataTables translation "${lang}". Using English defaults.`, error);
-            return {};
-        });
-}
-
-/**
- * Get the translation file for the DataTable
- */
-function getDataTableTranslation(lang) {
-    return browser.runtime.getURL('./external_js/dataTables/i18n/' + lang + '.json');
 }
 
 /**
@@ -130,7 +90,7 @@ function getDataTableTranslation(lang) {
 */
 function toDate(time)
 {
-    return new Date(time).toLocaleString();
+    return new Date(time).toLocaleString('en-GB');
 }
 
 /**
@@ -143,11 +103,7 @@ function exportGlobalLog() {
     }).then((data) => {
         let blob = new Blob([JSON.stringify(data.response)], {type: 'application/json'});
 
-        browser.downloads.download({
-            'url': URL.createObjectURL(blob),
-            'filename': 'ClearURLsLogExport.json',
-            'saveAs': true
-        }).catch(handleError);
+        saveFile(blob, 'ClearURLsLogExport.json');
     }).catch(handleError);
 }
 

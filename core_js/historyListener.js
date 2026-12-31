@@ -26,21 +26,30 @@
 *   and unusual spellings of a parameter.
 */
 
+// The page of each tab as it was seen last, and pages that were just loaded from the network.
+// The service worker can be stopped at any time, then an address counts as new.
+const lastAddresses = new Map();
+const loadedAddresses = new Map();
+
+// A frame can still show its old page when its request is complete.
+const FRAME_RETRIES = [100, 400, 1500];
+
 /**
  * Runs in the page.
  */
 function replaceAddress(urlBefore, urlAfter) {
     // Another navigation may have happened while this script was queued.
-    if (location.href === urlBefore) {
-        history.replaceState(history.state, "", urlAfter);
-    }
+    if (location.href !== urlBefore) return false;
+
+    history.replaceState(history.state, "", urlAfter);
+    return true;
 }
 
 /**
 * Function that is triggered on history changes and new pages. Injects script into page
 * to clean links that were pushed to the history stack with the
 * history.replaceState method.
-* @param  {Object} details The details of the webNavigation event
+* @param  {Object} details  url, tabId and frameId of the page
 */
 function historyCleaner(details) {
     if (!storage.globalStatus || !/^https?:/.test(details.url)) return;
@@ -52,25 +61,80 @@ function historyCleaner(details) {
     // Once more for the log and the statistics.
     cleanFields(urlBefore);
 
-    const target = {tabId: details.tabId};
-    if (details.documentId) target.documentIds = [details.documentId];
-    else target.frameIds = [details.frameId];
-
-    browser.scripting.executeScript({
-        target, injectImmediately: true, func: replaceAddress, args: [urlBefore, urlAfter]
-    }).catch(onError);
+    const retries = details.frameId === 0 ? [] : [...FRAME_RETRIES];
+    const inject = () => browser.scripting.executeScript({
+        target: {tabId: details.tabId, frameIds: [details.frameId]},
+        injectImmediately: true, func: replaceAddress, args: [urlBefore, urlAfter]
+    }).then(results => {
+        if (!results?.[0]?.result && retries.length) setTimeout(inject, retries.shift());
+    }).catch(error => {
+        if (details.frameId === 0 && /error page/i.test(error)) return openCleanAddress(details.tabId, urlBefore, urlAfter).catch(onError);
+        onError(error);
+    });
+    inject();
 }
 
-browser.webNavigation.onHistoryStateUpdated.addListener(async details => {
+/**
+ * The browser gives up after 20 redirects and shows an error page. An address with more scattered
+ * tracking fields than that is opened again here, all of them removed at once.
+ */
+async function openCleanAddress(tabId, urlBefore, urlAfter) {
+    const tab = await browser.tabs.get(tabId);
+    if (tab.url === urlBefore && !tab.pendingUrl) await browser.tabs.update(tabId, {url: urlAfter});
+}
+
+/**
+ * What has happened to the address of a page: "loaded" is a new page, "changed" was done by a
+ * script of the page. Returns null if there is nothing to do, also for a jump inside of the page.
+ */
+function getAddressChange(tabId, url) {
+    const last = lastAddresses.get(tabId);
+    const isLoaded = loadedAddresses.get(tabId) === url;
+
+    lastAddresses.set(tabId, url);
+    if (isLoaded) {
+        loadedAddresses.delete(tabId);
+        return "loaded";
+    }
+    if (last !== undefined && withoutHash(last) === withoutHash(url)) return null;
+    return "changed";
+}
+
+/**
+ * The browser reports the address of a page when it opens and on each change by a script.
+ * It is empty for pages that the add-on has no access to, such as those of the browser.
+ */
+browser.tabs.onUpdated.addListener(async (tabId, {status}, {url}) => {
+    if (!status) return;
+    if (!url || !/^https?:/.test(url)) {
+        lastAddresses.delete(tabId);
+        return;
+    }
+
+    const change = status === "loading" ? getAddressChange(tabId, url) : null;
     await ready;
-    if (storage.historyListenerEnabled && !(await isPartOfDisabledSite(details))) historyCleaner(details);
+    handlePageAddress(tabId, url, status === "complete");
+    if (change === null) return;
+
+    endBypass(tabId).catch(onError);
+    const isEnabled = change === "loaded" ? storage.types.includes("main_frame") : storage.historyListenerEnabled;
+    if (isEnabled && !isSiteDisabled(url)) historyCleaner({url, tabId, frameId: 0});
 });
 
-browser.webNavigation.onCommitted.addListener(async details => {
+browser.webRequest.onResponseStarted.addListener(({tabId, url}) => {
+    if (tabId !== -1) loadedAddresses.set(tabId, url);
+}, {urls: ["<all_urls>"], types: ["main_frame"]});
+
+browser.webRequest.onCompleted.addListener(async details => {
+    if (details.tabId === -1) return;
+
     await ready;
-    if (details.frameId === 0) handlePageCommitted(details.tabId, details.url);
-    if (storage.types.includes(details.frameId === 0 ? "main_frame" : "sub_frame") &&
-        !(await isPartOfDisabledSite(details))) historyCleaner(details);
+    if (storage.types.includes("sub_frame") && !(await isPartOfDisabledSite(details))) historyCleaner(details);
+}, {urls: ["<all_urls>"], types: ["sub_frame"]});
+
+browser.tabs.onRemoved.addListener(tabId => {
+    lastAddresses.delete(tabId);
+    loadedAddresses.delete(tabId);
 });
 
 function onError(error) {

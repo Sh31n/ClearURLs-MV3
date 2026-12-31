@@ -69,21 +69,11 @@ function getFinalUrl(request, count = false) {
 }
 
 browser.webRequest.onBeforeRequest.addListener(request => {
-    ready.then(() => observeRequest(request)).catch(handleError);
+    ready.then(() => {
+        if (request.type === "main_frame") handlePageRequest(request.tabId, request.url);
+        return observeRequest(request);
+    }).catch(handleError);
 }, {urls: ["<all_urls>"]});
-
-/**
- * The browser gives up after 20 redirects. An address with more scattered tracking
- * fields than that is cleaned here at once.
- */
-browser.webRequest.onErrorOccurred.addListener(async request => {
-    if (request.error !== "net::ERR_TOO_MANY_REDIRECTS" || request.tabId === -1) return;
-
-    await ready;
-    if (!storage.globalStatus || isSiteDisabled(request.url)) return;
-    const url = cleanFields(request.url, true);
-    if (url !== request.url) browser.tabs.update(request.tabId, {url}).catch(handleError);
-}, {urls: ["<all_urls>"], types: ["main_frame"]});
 
 /**
  * Called by html/redirect.html.
@@ -107,14 +97,22 @@ async function resolveRedirect(url, tabId) {
     return target;
 }
 
-async function endBypass({tabId, frameId = 0, url = ""}) {
-    if (frameId !== 0 || url.startsWith(browser.runtime.getURL(""))) return;
-
+/**
+ * Remove the rule of a bypass when its page has opened, or was not a page at all.
+ *
+ * @param {int} tabId
+ * @param {String} [url]    only if the bypass is for this URL
+ */
+async function endBypass(tabId, url) {
     const rules = await browser.declarativeNetRequest.getSessionRules();
-    const ids = rules.filter(rule => rule.condition.tabIds?.includes(tabId)).map(rule => rule.id);
+    const ids = rules.filter(rule => rule.condition.tabIds?.includes(tabId) &&
+        (url === undefined || rule.condition.urlFilter === getBypassFilter(url))).map(rule => rule.id);
     if (ids.length) await browser.declarativeNetRequest.updateSessionRules({removeRuleIds: ids});
 }
 
-browser.webNavigation.onCommitted.addListener(endBypass);
-browser.webNavigation.onErrorOccurred.addListener(endBypass);
-browser.tabs.onRemoved.addListener(tabId => endBypass({tabId}));
+for (const event of ["onCompleted", "onErrorOccurred"]) {
+    browser.webRequest[event].addListener(({tabId, url}) => {
+        if (tabId !== -1) endBypass(tabId, url).catch(handleError);
+    }, {urls: ["<all_urls>"], types: ["main_frame"]});
+}
+browser.tabs.onRemoved.addListener(tabId => endBypass(tabId).catch(handleError));

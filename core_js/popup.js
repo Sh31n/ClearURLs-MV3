@@ -16,331 +16,185 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-/*jshint esversion: 6 */
-var element = document.getElementById('statistics_value');
-var elGlobalPercentage = document.getElementById('statistics_value_global_percentage');
-var elProgressbar_blocked = document.getElementById('progress_blocked');
-var elProgressbar_non_blocked = document.getElementById('progress_non_blocked');
-var elTotal = document.getElementById('statistics_total_elements');
-var globalPercentage = 0;
-var cleanedCounter;
-var totalCounter;
-var globalStatus;
-var badgedStatus;
-var hashStatus;
-var loggingStatus;
-var statisticsStatus;
-
-/**
-* Initialize the UI.
-*
+/*jshint esversion: 11 */
+/*
+* This script is responsible for the popup.
 */
-function init()
-{
-    setSwitchButton("globalStatus", "globalStatus");
-    setSwitchButton("tabcounter", "badgedStatus");
-    setSwitchButton("logging", "loggingStatus");
-    setSwitchButton("statistics", "statisticsStatus");
-    setHashStatus();
-    changeStatistics();
-}
+
+// Switch in the popup -> name in the storage
+const SWITCHES = {
+    globalStatus: "globalStatus",
+    logging: "loggingStatus",
+    tabcounter: "badgedStatus",
+    statistics: "statisticsStatus"
+};
+
+const THEME_ICONS = {
+    dark: "M16.500 12A7 7 0 0 1 8 3.500a7 7 0 1 0 8.500 8.500Z",
+    light: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 1.500v1.700m0 13.600v1.700M1.500 10h1.700m13.600 0h1.700M4 4l1.200 1.200m9.600 9.600L16 16m0-12-1.200 1.200m-9.600 9.600L4 16"
+};
+
+const byId = id => document.getElementById(id);
 
 /**
-* Get the cleanedCounter and totalCounter value from the storage
-*/
-function changeStatistics()
-{
-    globalPercentage = ((cleanedCounter/totalCounter)*100).toFixed(3);
-
-    if(isNaN(Number(globalPercentage))) globalPercentage = 0;
-
-    element.textContent = cleanedCounter.toLocaleString();
-    elGlobalPercentage.textContent = globalPercentage+"%";
-    elProgressbar_blocked.style.width = globalPercentage+'%';
-    elProgressbar_non_blocked.style.width = (100-globalPercentage)+'%';
-    elTotal.textContent = totalCounter.toLocaleString();
-}
-
-/**
-* Set the value for the hashStatus on startUp.
-*/
-function setHashStatus()
-{
-    let element = document.getElementById('hashStatus');
-
-    if(hashStatus)
-    {
-        element.textContent = translate(hashStatus);
-    }
-    else {
-        element.textContent = translate('hash_status_code_5');
-    }
-
-}
-
-/**
-* Change the value of a switch button.
-* @param  {string} id        HTML id
-* @param  {string} storageID storage internal id
-*/
-function changeSwitchButton(id, storageID)
-{
-    let element = document.getElementById(id);
-
-    changeVisibility(id, storageID);
-
-    element.onchange = function(){
-        browser.runtime.sendMessage({
-            function: "setData",
-            params: [storageID, element.checked]
-        }).then((data) => {
-            if(storageID === "globalStatus"){
-                browser.runtime.sendMessage({
-                    function: "changeIcon",
-                    params: []
-                }).catch(handleError);
-            }
-            changeVisibility(id, storageID);
-
-            browser.runtime.sendMessage({
-                function: "saveOnExit",
-                params: []
-            }).catch(handleError);
-        }).catch(handleError);
-    };
-}
-
-/**
-* Change the visibility of sections.
-*/
-function changeVisibility(id, storageID)
-{
-    let element;
-
-    switch(storageID)
-    {
-        case "loggingStatus":
-        element = document.getElementById('log_section');
-        break;
-        case "statisticsStatus":
-        element = document.getElementById('statistic_section');
-        break;
-        default:
-        element = "undefine";
-    }
-
-    if(element !== "undefine")
-    {
-        if(document.getElementById(id).checked)
-        {
-            element.style.display = '';
-            element.style.display = '';
-        }
-        else {
-            element.style.display = 'none';
-            element.style.display = 'none';
-        }
-    }
-}
-
-/**
-* Set the value of a switch button.
-* @param {string} id      HTML id
-* @param {string} varname js internal variable name
-*/
-function setSwitchButton(id, varname)
-{
-    const element = document.getElementById(id);
-    element.checked = this[varname];
-}
-
-/**
-* Show the switch for the site of the current page, if it has one.
-*/
-async function initSiteSwitch()
-{
-    const [tab] = await browser.tabs.query({active: true, currentWindow: true});
-    const checkbox = document.getElementById('siteStatus');
-    const show = ({response}) => {
-        document.getElementById('site_section').hidden = !response;
-        if(!response) return;
-
-        checkbox.checked = response.enabled;
-        document.getElementById('site_name').textContent = response.site;
-    };
-
-    if(!tab || !tab.url) return;
-    show(await browser.runtime.sendMessage({function: "getSiteStatus", params: [tab.url]}));
-
-    checkbox.onchange = function() {
-        browser.runtime.sendMessage({
-            function: "setSiteStatus",
-            params: [tab.url, checkbox.checked]
-        }).then(show).catch(handleError);
-    };
-}
-
-/**
-* Initialize the donation dialog.
-*/
-function initDonationDialog()
-{
-    const donate = document.getElementById('donate');
-    const dialog = document.getElementById('donation_dialog');
-
-    donate.onclick = function() {
-        dialog.showModal();
-    };
-
-    document.getElementById('donation_close').onclick = function() {
-        dialog.close();
-    };
-
-    dialog.addEventListener('click', function(event) {
-        if(event.target !== dialog) return;
-
-        const bounds = dialog.getBoundingClientRect();
-        if(event.clientX < bounds.left || event.clientX > bounds.right ||
-            event.clientY < bounds.top || event.clientY > bounds.bottom)
-        {
-            dialog.close();
-        }
-    });
-
-    dialog.addEventListener('close', function() {
-        donate.focus();
-    });
-}
-
-/**
-* Reset the global statistic
-*/
-function resetGlobalCounter(){
-    browser.runtime.sendMessage({
-        function: "setData",
-        params: ['cleanedCounter', 0]
-    }).catch(handleError);
-
-    browser.runtime.sendMessage({
-        function: "setData",
-        params: ['totalCounter', 0]
-    }).catch(handleError);
-
-    browser.runtime.sendMessage({
-        function: "saveOnExit",
-        params: []
-    }).catch(handleError);
-
-    cleanedCounter = 0;
-    totalCounter = 0;
-
-    changeStatistics();
-}
-
-(function() {
-    initDonationDialog();
-
-    loadData("cleanedCounter")
-        .then(() => loadData("totalCounter"))
-        .then(() => loadData("globalStatus"))
-        .then(() => loadData("badgedStatus"))
-        .then(() => loadData("hashStatus"))
-        .then(() => loadData("loggingStatus"))
-        .then(() => loadData("statisticsStatus"))
-        .then(() => {
-            init();
-            document.getElementById('reset_counter_btn').onclick = resetGlobalCounter;
-            changeSwitchButton("globalStatus", "globalStatus");
-            changeSwitchButton("tabcounter", "badgedStatus");
-            changeSwitchButton("logging", "loggingStatus");
-            changeSwitchButton("statistics", "statisticsStatus");
-            document.getElementById('loggingPage').href = browser.runtime.getURL('./html/log.html');
-            document.getElementById('settings').href = browser.runtime.getURL('./html/settings.html');
-            document.getElementById('cleaning_tools').href = browser.runtime.getURL('./html/cleaningTool.html');
-            setText();
-            return initSiteSwitch();
-        }).catch(handleError);
-})();
-
-/**
-* Set the text for the UI.
-*/
-function setText()
-{
-    injectText('donation_dialog_title','donate_dialog_title');
-    injectText('donation_dialog_message','donate_dialog_message');
-    injectText('loggingPage','popup_html_log_head');
-    injectText('reset_counter_btn','popup_html_statistics_reset_button');
-    injectText('rules_status_head','popup_html_rules_status_head');
-    injectText('statistics_percentage','popup_html_statistics_percentage');
-    injectText('statistics_blocked','popup_html_statistics_blocked');
-    injectText('statistics_elements','popup_html_statistics_elements');
-    injectText('statistics_head','popup_html_statistics_head');
-    injectText('configs_switch_badges','popup_html_configs_switch_badges');
-    injectText('configs_switch_log','popup_html_configs_switch_log');
-    injectText('configs_switch_filter','popup_html_configs_switch_filter');
-    injectText('configs_switch_site','popup_html_configs_switch_site');
-    injectText('configs_head','popup_html_configs_head');
-    injectText('configs_switch_statistics','configs_switch_statistics');
-    document.getElementById('donate').title = translate('donate_button');
-    document.getElementById('donate').setAttribute('aria-label', translate('donate_button'));
-    document.getElementById('donation_close').title = translate('donate_dialog_close');
-    document.getElementById('donation_close').setAttribute('aria-label', translate('donate_dialog_close'));
-}
-
-/**
-* Helper function to inject the translated text and tooltip.
-*
-* @param   {string}    id ID of the HTML element
-* @param   {string}    attribute Name of the attribute used for localization
-* @param   {string}   tooltip
-*/
-function injectText(id, attribute, tooltip = "")
-{
-    const object = document.getElementById(id);
-    object.textContent = translate(attribute);
-
-    /*
-    This function will throw an error if no translation
-    is found for the tooltip. This is a planned error.
-    */
-    tooltip = translate(attribute+"_title");
-
-    if(tooltip !== "")
-    {
-        object.setAttribute('title', tooltip);
-    }
-}
-
-/**
- * Loads data from storage and saves into local variable.
- *
- * @param name data name
- * @param varName variable name
- * @returns {Promise<data>} requested data
+ * Call a function of the background script.
  */
-async function loadData(name, varName=name) {
-    return new Promise((resolve, reject) => {
-        browser.runtime.sendMessage({
-            function: "getData",
-            params: [name]
-        }).then(data => {
-            this[varName] = data.response;
-            resolve(data);
-        }, handleError);
-    });
+async function call(name, ...params) {
+    return (await browser.runtime.sendMessage({function: name, params}))?.response;
 }
 
 /**
-* Translate a string with the i18n API.
-*
-* @param {string} string Name of the attribute used for localization
-*/
-function translate(string)
-{
-    return browser.i18n.getMessage(string);
+ * Translate a string with the i18n API.
+ *
+ * @param {string} name Name of the attribute used for localization
+ * @param {string} [placeholder]
+ */
+function translate(name, placeholder) {
+    return browser.i18n.getMessage(name, placeholder);
+}
+
+/**
+ * Set the translated text and, if there is one, the tooltip.
+ */
+function injectText(id, name) {
+    byId(id).textContent = translate(name);
+    const tooltip = translate(name + "_title").trim();
+    if (tooltip) byId(id).title = tooltip;
+}
+
+/**
+ * Set the text for the UI.
+ */
+function setText() {
+    byId("config_section").setAttribute("aria-label", translate("popup_html_configs_head"));
+    injectText("configs_switch_filter", "popup_html_configs_switch_filter");
+    injectText("configs_switch_site", "popup_html_configs_switch_site");
+    injectText("configs_switch_log", "popup_html_configs_switch_log");
+    injectText("configs_switch_badges", "popup_html_configs_switch_badges");
+    injectText("configs_switch_statistics", "configs_switch_statistics");
+    injectText("statistics_head", "popup_html_statistics_head");
+    injectText("statistics_elements", "popup_html_statistics_elements");
+    injectText("statistics_blocked", "popup_html_statistics_blocked");
+    injectText("statistics_percentage", "popup_html_statistics_percentage");
+    injectText("reset_counter_btn", "popup_html_statistics_reset_button");
+    injectText("loggingPage", "popup_html_log_head");
+    injectText("cleaning_tools", "popup_html_cleaning_tool");
+    injectText("settings", "popup_html_settings");
+}
+
+function showTheme(theme) {
+    const name = Object.hasOwn(THEME_ICONS, theme) ? theme : "dark";
+    const text = translate("popup_html_theme_" + name);
+    document.documentElement.dataset.theme = name;
+    byId("theme").title = text;
+    byId("theme").setAttribute("aria-label", text);
+    byId("theme_icon").setAttribute("d", THEME_ICONS[name]);
+}
+
+/**
+ * Get the numbers and show them.
+ */
+async function showStatistics() {
+    const [total, cleaned, since] = await Promise.all(
+        ["totalCounter", "cleanedCounter", "statisticsSince"].map(name => call("getData", name)));
+    const percentage = total > 0 ? Math.min(100, cleaned / total * 100) : 0;
+    const digits = percentage > 0 && Number(percentage.toFixed(3)) < 10 ? 3 : 1;
+    const isOn = byId("statistics").checked;
+    // Without the date of the beginning the popup only says what is certain.
+    const start = translate(since.exact ? "statistics_since" : "statistics_since_before",
+        new Date(since.time).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}));
+
+    byId("statistic_section").classList.toggle("off", !isOn);
+    byId("statistics_since").textContent = isOn ? start : translate("statistics_paused", start);
+    byId("statistics_total_elements").textContent = total.toLocaleString("en-US");
+    byId("statistics_value").textContent = cleaned.toLocaleString("en-US");
+    byId("statistics_value_global_percentage").textContent = percentage.toFixed(digits) + "%";
+    byId("progress_blocked").style.width = cleaned > 0 ? `max(2px, ${percentage}%)` : "0";
+    byId("progress").setAttribute("aria-label", byId("statistics_value_global_percentage").textContent);
+}
+
+/**
+ * The button for the log is only there while the log is on.
+ */
+function showLogButton() {
+    byId("loggingPage").hidden = !byId("logging").checked;
+    document.querySelector(".buttons").classList.toggle("odd", byId("loggingPage").hidden);
+}
+
+async function changeSwitch(id) {
+    await call("setData", SWITCHES[id], byId(id).checked);
+    if (id === "logging") showLogButton();
+    if (id === "statistics") await showStatistics();
+}
+
+/**
+ * Show the switch for the site of the current page, if it has one.
+ */
+async function initSiteSwitch() {
+    const [tab] = await browser.tabs.query({active: true, currentWindow: true});
+    const show = status => {
+        byId("site_section").hidden = !status;
+        if (!status) return;
+
+        byId("siteStatus").checked = status.enabled;
+        byId("site_name").textContent = status.site;
+    };
+
+    if (!tab || !tab.url) return;
+    show(await call("getSiteStatus", tab.url));
+
+    byId("siteStatus").onchange = () => call("setSiteStatus", tab.url, byId("siteStatus").checked)
+        .then(show).catch(handleError);
+}
+
+let resetTimer = null;
+
+/**
+ * Reset the global statistic. The first click only asks.
+ */
+async function resetStatistics() {
+    const isSure = resetTimer !== null;
+    const endQuestion = () => {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+        byId("reset_counter_btn").textContent = translate("popup_html_statistics_reset_button");
+    };
+
+    if (isSure) {
+        endQuestion();
+        await call("resetStatistics");
+        await showStatistics();
+    } else {
+        byId("reset_counter_btn").textContent = translate("popup_html_statistics_reset_confirm");
+        resetTimer = setTimeout(endQuestion, 4000);
+    }
 }
 
 function handleError(error) {
-    console.log(`Error: ${error}`);
+    console.error(`[ClearURLs] Error: ${error}`);
 }
+
+async function initPopup() {
+    setText();
+    showTheme(await call("getData", "theme"));
+
+    for (const [id, name] of Object.entries(SWITCHES)) {
+        byId(id).checked = await call("getData", name);
+        byId(id).onchange = () => changeSwitch(id).catch(handleError);
+    }
+    for (const [id, page] of Object.entries({loggingPage: "log", settings: "settings", cleaning_tools: "cleaningTool"})) {
+        byId(id).href = browser.runtime.getURL(`html/${page}.html`);
+    }
+    byId("reset_counter_btn").onclick = () => resetStatistics().catch(handleError);
+    byId("theme").onclick = () => {
+        const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        showTheme(theme);
+        call("setData", "theme", theme).catch(handleError);
+    };
+
+    showLogButton();
+    await Promise.all([showStatistics(), initSiteSwitch()]);
+}
+
+// Shown at once in its final size. Also after an error, an empty popup would tell nothing.
+initPopup().catch(handleError).finally(() => { document.body.hidden = false; });

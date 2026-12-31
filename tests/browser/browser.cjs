@@ -21,9 +21,9 @@ async function startBrowser({ page = () => '<!doctype html><title>test</title><b
   const requests = [];
   const handler = secure => (request, response) => {
     const url = `http${secure ? 's' : ''}://${request.headers.host}${request.url}`;
-    if (!/favicon|\/dns-query|wpad/.test(request.url)) requests.push({ url, method: request.method, headers: request.headers });
     // The rule server is not available, so that the rules of the repository are used.
     if (request.headers.host === 'rules2.clearurls.xyz') { response.statusCode = 404; response.end(); return; }
+    if (!/favicon|\/dns-query|wpad/.test(request.url)) requests.push({ url, method: request.method, headers: request.headers });
     response.setHeader('access-control-allow-origin', '*');
     response.setHeader('content-type', 'text/html; charset=utf-8');
     response.setHeader('etag', '"abc"');

@@ -27,7 +27,7 @@ var pendingSaves = new Set();
 // An incognito window has its own service worker, but the same storage. It reads the settings
 // and leaves no traces: no log, no statistics.
 const isIncognito = Boolean(browser.extension?.inIncognitoContext);
-const RECORDS = ["log", "totalCounter", "cleanedCounter"];
+const RECORDS = ["log", "totalCounter", "cleanedCounter", "statisticsSince"];
 
 /**
  * Writes the storage variable to the disk.
@@ -113,6 +113,7 @@ function deferSaveOnDisk(key) {
 async function genesis() {
     const items = await browser.storage.local.get(null);
     initStorage(items);
+    if (!items.statisticsSince) saveOnDisk(["statisticsSince"]);
 
     if (!isStorageAvailable()) {
         await loadBundledRules();
@@ -166,6 +167,9 @@ function setData(key, value) {
         case "disabledSites":
             storage[key] = toSiteList(value);
             break;
+        case "statisticsSince":
+            storage[key] = toStatisticsStart(value);
+            break;
         case "logLimit":
             storage[key] = Math.max(0, Number(value));
             break;
@@ -202,6 +206,31 @@ function initStorage(items) {
             setData(key, value);
         });
     }
+    if (!items.statisticsSince) setData("statisticsSince", null);
+}
+
+/**
+ * Since when the statistics count. Up to 1.28.1 this was not saved, and the original does not
+ * know it either. Then only one thing is certain: numbers that are already there are older
+ * than this moment.
+ *
+ * @param {*} value     saved or imported value, null if there is none
+ * @return {{time: number, exact: boolean}}
+ */
+function toStatisticsStart(value) {
+    const now = Date.now();
+    if (value && value.time > 0 && value.time <= now) return {time: value.time, exact: value.exact === true};
+    return {time: now, exact: !storage.totalCounter && !storage.cleanedCounter};
+}
+
+/**
+ * Count from the beginning.
+ */
+function resetStatistics() {
+    storage.totalCounter = 0;
+    storage.cleanedCounter = 0;
+    storage.statisticsSince = {time: Date.now(), exact: true};
+    saveOnDisk(["totalCounter", "cleanedCounter", "statisticsSince"]);
 }
 
 /**
@@ -214,6 +243,8 @@ function initSettings() {
     storage.globalStatus = true;
     storage.totalCounter = 0;
     storage.cleanedCounter = 0;
+    storage.statisticsSince = {time: Date.now(), exact: true};
+    storage.theme = "dark";
     storage.hashStatus = "error";
     storage.loggingStatus = false;
     storage.log = {"log": []};

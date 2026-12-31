@@ -41,6 +41,24 @@ const groups = {
       await until(() => page.url(), 'https://a.example/next?q=2');
       assert.deepEqual(await page.evaluate(() => history.state), { a: 1 });
     });
+    await check('address: a jump inside of the page is left alone, a reload is cleaned', async () => {
+      await open('https://a.example/start');
+      await sleep(200);
+      await page.evaluate(() => { location.hash = 'utm_source=1&b=2'; });
+      await sleep(400);
+      assert.equal(page.url(), 'https://a.example/start#utm_source=1&b=2');
+      await page.reload();
+      await until(() => page.url(), 'https://a.example/start#b=2');
+    });
+    await check('address: without the option for history changes new pages are still cleaned', async () => {
+      await b.send('setData', 'historyListenerEnabled', false);
+      await open('https://a.example/x#part&utm_source=2');
+      await until(() => page.url(), 'https://a.example/x#part');
+      await page.evaluate(() => history.pushState(null, '', '/next?utm_source=1'));
+      await sleep(400);
+      assert.equal(page.url(), 'https://a.example/next?utm_source=1');
+      await b.send('setData', 'historyListenerEnabled', true);
+    });
     await check('redirection: the wrapper is not in the history and gets no request', async () => {
       await open('https://a.example/one');
       await page.evaluate(() => { document.body.innerHTML = '<a href="https://www.google.com/url?q=https%3A%2F%2Fb.example%2Ftwo%3Futm_source%3D1&sa=D">x</a>'; });
@@ -93,6 +111,16 @@ const groups = {
       b.requests.length = 0;
       await page.evaluate(() => { document.body.innerHTML = '<iframe src="https://b.example/f?fbclid=1&a=1"></iframe>'; });
       await until(() => b.requests.map(r => r.url), ['https://b.example/f?a=1']);
+      for (let i = 0; i < 10; i++) {
+        await page.evaluate(i => { document.body.innerHTML = `<iframe src="https://b.example/f${i}?a=1&UTM%5Fsource=3#utm_source=2&x=1"></iframe>`; }, i);
+        await until(() => page.frames()[1]?.url(), `https://b.example/f${i}?a=1#x=1`, 4000);
+      }
+    });
+    await check('a bypass ends when its URL is a file', async () => {
+      const url = 'https://www.google.com/url?q=https%3A%2F%2F&file=1';
+      await open(url);
+      await until(() => b.requests.map(r => r.url), [url]);
+      await until(() => b.run(async () => (await chrome.declarativeNetRequest.getSessionRules()).length), 0);
     });
     await check('ping is blocked, also after switching it off and on', async () => {
       const ping = async () => { b.requests.length = 0; await page.evaluate(() => navigator.sendBeacon('https://b.example/ping?a=1')); await sleep(400); return b.requests.length; };
@@ -113,6 +141,13 @@ const groups = {
       await open('https://yandex.com/search?q=a');
       assert.equal(await page.evaluate(() => window._borschik()), false);
     });
+    await check('address: a page that comes from its service worker', async () => {
+      await open('https://worker.example/start');
+      await page.evaluate(() => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready));
+      await open('https://worker.example/x?a=1#utm_source=1');
+      assert.equal(await page.textContent('body'), 'from the worker');
+      await until(() => page.url(), 'https://worker.example/x?a=1');
+    });
   },
 
   async counters(b) {
@@ -124,6 +159,21 @@ const groups = {
       await page.evaluate(() => Promise.all([fetch('/a?mtm_zz=1&mc=2'), fetch('/b?c=1')]));
       await until(() => badge(b, 'https://a.example/x'), '3');
       await until(() => b.run(() => [storage.totalCounter, storage.cleanedCounter]), [7, 3]);
+    });
+    await check('the badge stays when the page changes its address, and goes on', async () => {
+      await page.evaluate(() => history.pushState(null, '', '/x/two'));
+      await page.evaluate(() => { location.hash = 'three'; });
+      await sleep(400);
+      assert.equal(await badge(b, 'https://a.example/x/two'), '3');
+      await page.evaluate(() => fetch('/a?mtm_zz=1'));
+      await until(() => badge(b, 'https://a.example/x/two'), '4');
+      await page.evaluate(() => { document.body.innerHTML = '<iframe src="https://b.example/f?mtm_zz=1"></iframe>'; });
+      await until(() => badge(b, 'https://a.example/x/two'), '5');
+    });
+    await check('the badge counts a page behind a redirection', async () => {
+      await page.goto('https://redirect.example/?to=' + encodeURIComponent('https://b.example/to?mtm_zz=1'));
+      await until(() => badge(b, 'https://b.example/to'), '1');
+      await b.run(() => { storage.totalCounter = 7; storage.cleanedCounter = 3; });
     });
     await check('the badge starts again on a new page', async () => {
       await page.goto('https://b.example/');
@@ -190,10 +240,127 @@ const groups = {
     const page = await b.context.newPage();
     const served = async url => { b.requests.length = 0; await page.goto(url); return b.requests.at(-1).url; };
 
+    await check('no permission that shows a warning besides the access to all sites', async () => {
+      const [permissions, apis] = await b.ui.evaluate(async () => [(await chrome.permissions.getAll()).permissions, [typeof chrome.webNavigation, typeof chrome.downloads]]);
+      assert.deepEqual(permissions.sort(), ['contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage', 'unlimitedStorage', 'webRequest']);
+      assert.deepEqual(apis, ['undefined', 'undefined']);
+      const extensions = await b.context.newPage();
+      await extensions.goto('chrome://extensions');
+      const texts = await extensions.evaluate(async id => (await chrome.developerPrivate.getExtensionInfo(id)).permissions.simplePermissions.map(p => p.message), id);
+      assert.deepEqual(texts, []);
+      await extensions.close();
+    });
+    await check('popup: statistics with their date, reset with a question, theme', async () => {
+      const today = await b.ui.evaluate(() => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
+      const text = (name, value) => b.ui.evaluate(([name, value]) => chrome.i18n.getMessage(name, value), [name, value]);
+      const first = await b.run(() => JSON.parse(JSON.stringify(storage.statisticsSince)));
+      assert.ok(first.exact && Date.now() - first.time < 120000);
+      await b.send('setData', 'totalCounter', 1234567);
+      await b.send('setData', 'cleanedCounter', 617283);
+      await b.send('setData', 'statisticsSince', null); // as after an update from 1.28.1
+      const popup = await openPage('popup.html');
+      const digits = async id => (await popup.textContent(id)).replace(/\D/g, '');
+      assert.equal(await digits('#statistics_total_elements'), '1234567');
+      assert.equal(await digits('#statistics_value'), '617283');
+      assert.equal(await digits('#statistics_value_global_percentage'), '500');
+      assert.equal(await popup.textContent('#statistics_since'), await text('statistics_since_before', today));
+      for (const gone of ['donate', 'donation_dialog', 'hashStatus', 'rules_status_head']) assert.equal(await popup.$('#' + gone), null);
+
+      await popup.click('#reset_counter_btn');
+      assert.equal(await popup.textContent('#reset_counter_btn'), await text('popup_html_statistics_reset_confirm'));
+      assert.equal(await storage(b, 'totalCounter'), 1234567);
+      await popup.click('#reset_counter_btn');
+      await until(() => popup.textContent('#statistics_total_elements'), '0');
+      assert.equal(await popup.textContent('#statistics_since'), await text('statistics_since', today));
+      assert.equal(await popup.textContent('#reset_counter_btn'), await text('popup_html_statistics_reset_button'));
+      const saved = await b.run(() => chrome.storage.local.get(['totalCounter', 'cleanedCounter', 'statisticsSince']));
+      assert.deepEqual([saved.totalCounter, saved.cleanedCounter, saved.statisticsSince.exact], [0, 0, true]);
+      assert.ok(saved.statisticsSince.time > first.time);
+
+      await popup.evaluate(() => document.getElementById('statistics').click());
+      await until(() => popup.textContent('#statistics_since'), await text('statistics_paused', await text('statistics_since', today)));
+      await popup.evaluate(() => document.getElementById('statistics').click());
+      await until(() => popup.textContent('#statistics_since'), await text('statistics_since', today));
+      assert.equal(await popup.isVisible('#loggingPage'), false);
+      await popup.evaluate(() => document.getElementById('logging').click());
+      await popup.waitForSelector('#loggingPage', { state: 'visible' });
+      await popup.evaluate(() => document.getElementById('logging').click());
+      await popup.waitForSelector('#loggingPage', { state: 'hidden' });
+
+      const color = () => popup.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      assert.equal(await color(), 'rgb(11, 11, 11)');
+      await popup.click('#theme');
+      await until(color, 'rgb(255, 255, 255)');
+      await until(() => storage(b, 'theme'), 'light');
+      await popup.close();
+      const again = await openPage('popup.html');
+      assert.equal(await again.evaluate(() => document.documentElement.dataset.theme), 'light');
+      await again.click('#theme');
+      await until(() => storage(b, 'theme'), 'dark');
+      await again.close();
+    });
+    await check('popup: English in every browser, and fits also with everything it can show', async () => {
+      assert.deepEqual(fs.readdirSync(require('node:path').join(require('./browser.cjs').extension, '_locales')), ['en']);
+      await b.send('setData', 'loggingStatus', true);
+      await b.send('setData', 'statisticsStatus', false);
+      await b.send('setData', 'totalCounter', 123456789012);
+      await b.send('setData', 'cleanedCounter', 12345678901);
+      await b.send('setData', 'statisticsSince', { time: Date.UTC(2025, 11, 31, 12), exact: false });
+      const popup = await b.context.newPage();
+      await popup.setViewportSize({ width: 300, height: 600 });
+      await popup.addInitScript(() => { chrome.tabs.query = async () => [{ url: 'https://a-long-name-of-a-website.subdomain.department.example.org/' }]; });
+      await popup.goto(`chrome-extension://${id}/html/popup.html`);
+      await popup.waitForSelector('#site_name:not(:empty)');
+      await popup.click('#reset_counter_btn');
+      assert.equal(await popup.textContent('#statistics_since'), 'paused, since before 31 Dec 2025');
+      assert.equal(await popup.textContent('#statistics_total_elements'), '123,456,789,012');
+      assert.equal(await popup.textContent('#statistics_value_global_percentage'), '10.0%');
+      assert.equal(await popup.textContent('#reset_counter_btn'), 'Sure? Click again');
+      const [height, wide, empty] = await popup.evaluate(() => [document.body.scrollHeight,
+        [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > 300.5 || (e.scrollWidth > e.clientWidth + 1 && e.clientWidth)).map(e => e.id || e.className || e.tagName),
+        [...document.querySelectorAll('span[id], dt, h2 small, .button')].filter(e => !e.textContent).map(e => e.id)]);
+      console.log(`     highest popup: ${height} px`);
+      assert.deepEqual([wide, empty], [[], []]);
+      assert.ok(height <= 600);
+      if (process.env.SHOTS) await popup.screenshot({ path: process.env.SHOTS + '/popup-full.png' });
+      await popup.close();
+      await b.send('setData', 'loggingStatus', false);
+      await b.send('setData', 'statisticsStatus', true);
+      await b.run(() => resetStatistics());
+    });
+    await check('export: settings with the date of the statistics, and log', async () => {
+      await b.run(() => { storage.totalCounter = 50; storage.cleanedCounter = 5; storage.statisticsSince = { time: 1700000000000, exact: true }; saveOnExit(); });
+      const save = async (name, button) => {
+        const page = await openPage(name);
+        const [file] = await Promise.all([page.waitForEvent('download'), page.click(button)]);
+        const content = fs.readFileSync(await file.path(), 'utf8');
+        await page.close();
+        return [file.suggestedFilename(), JSON.parse(content), content];
+      };
+      const [name, settings, content] = await save('settings.html', '#export_settings_btn');
+      assert.equal(name, 'ClearURLs.conf');
+      assert.deepEqual([settings.totalCounter, settings.cleanedCounter, settings.statisticsSince], [50, 5, { time: 1700000000000, exact: true }]);
+      assert.deepEqual((await save('log.html', '#export_log_btn')).slice(0, 2), ['ClearURLsLogExport.json', { log: [] }]);
+
+      await b.run(() => resetStatistics());
+      const file = require('node:path').join(require('node:os').tmpdir(), `ClearURLs-export-${process.pid}.conf`);
+      fs.writeFileSync(file, content);
+      const page = await openPage('settings.html');
+      await Promise.all([page.waitForEvent('load'), page.setInputFiles('#importSettings', file)]);
+      fs.rmSync(file);
+      const keys = ['totalCounter', 'cleanedCounter', 'statisticsSince'];
+      await until(() => b.run(async keys => { const v = await chrome.storage.local.get(keys); return keys.map(key => v[key]); }, keys), [50, 5, { time: 1700000000000, exact: true }]);
+      await page.close();
+    });
     await check('popup shows the values and switches the filter', async () => {
       const popup = await openPage('popup.html');
-      await popup.setViewportSize({ width: 420, height: 640 });
-      if (process.env.SHOTS) await popup.screenshot({ path: process.env.SHOTS + '/popup.png' });
+      await popup.setViewportSize({ width: 300, height: 480 });
+      if (process.env.SHOTS) {
+        await popup.screenshot({ path: process.env.SHOTS + '/popup-dark.png' });
+        await popup.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+        await sleep(300);
+        await popup.screenshot({ path: process.env.SHOTS + '/popup-light.png' });
+      }
       await until(() => popup.isChecked('#globalStatus'), true);
       await popup.evaluate(() => document.getElementById('globalStatus').click());
       await until(() => b.run(async () => (await chrome.declarativeNetRequest.getDynamicRules()).length), 0);
@@ -259,6 +426,10 @@ const groups = {
       fs.rmSync(file);
       assert.equal(await served('https://a.example/?mtm_zz=1&imported=2'), 'https://a.example/?mtm_zz=1');
       assert.equal(await storage(b, 'cleanedCounter'), 1234);
+      // The file does not say since when it counts.
+      const since = await storage(b, 'statisticsSince');
+      assert.equal(since.exact, false);
+      assert.ok(Date.now() - since.time < 60000);
       await Promise.all([settings.waitForEvent('load'), settings.click('#reset_settings_btn')]);
       await until(async () => await served('https://a.example/?mtm_zz=1&imported=2'), 'https://a.example/?imported=2');
       await settings.close();
@@ -412,7 +583,7 @@ const groups = {
       assert.equal(await popup.isChecked('#siteStatus'), true);
       await toggle(popup, ['off.example']);
       await until(() => popup.isChecked('#siteStatus'), false);
-      await popup.setViewportSize({ width: 420, height: 700 });
+      await popup.setViewportSize({ width: 300, height: 480 });
       if (process.env.SHOTS) await popup.screenshot({ path: process.env.SHOTS + '/popup-site.png' });
       await popup.close();
       await sleep(300);
@@ -509,6 +680,11 @@ const groups = {
     const b = await startBrowser({ page: (url, response) => {
       const to = url.startsWith('https://redirect.example/') && new URL(url).searchParams.get('to');
       if (to) { response.statusCode = 302; response.setHeader('location', to); return ''; }
+      if (url.endsWith('&file=1')) { response.setHeader('content-disposition', 'attachment; filename=a.txt'); return 'x'; }
+      if (url === 'https://worker.example/sw.js') {
+        response.setHeader('content-type', 'text/javascript');
+        return "self.onactivate = event => event.waitUntil(clients.claim()); self.onfetch = event => { if (event.request.mode === 'navigate') event.respondWith(new Response('from the worker', { headers: { 'content-type': 'text/html' } })); };";
+      }
       if (url === 'https://www.ssa.gov/myaccount') { response.statusCode = 302; response.setHeader('location', url + '?utm_source=again'); return ''; }
       if (url.startsWith('https://www.off.example/')) return '<!doctype html><title>test</title><body><img src="https://cdn.example/i?mtm_zz=1"><iframe src="https://frame.example/f?mtm_zz=1"></iframe>';
       if (url.startsWith('https://frame.example/')) return '<!doctype html><title>test</title><body><img src="https://deep.example/d?mtm_zz=1">';

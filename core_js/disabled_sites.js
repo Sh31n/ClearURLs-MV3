@@ -26,9 +26,6 @@
 * rule_compiler.js makes the network rules, this file does the same for everything else.
 */
 
-// Address of the page in each tab. The service worker can be stopped at any time, then the browser is asked.
-const pagesOfTabs = new Map();
-
 /**
  * Return the site of a URL or host name, or null if there is none.
  */
@@ -68,15 +65,14 @@ function isSiteDisabled(url) {
  * Whether a request or a frame belongs to a page of a site where the add-on is off.
  * Answers at once if the tab does not matter.
  *
- * @param {Object} details      event of webRequest or webNavigation
+ * @param {Object} details      event of webRequest
  * @return {boolean|Promise<boolean>}
  */
-function isPartOfDisabledSite({type, frameId, url, initiator, tabId}) {
+function isPartOfDisabledSite({type, url, initiator, tabId}) {
     if (!storage.disabledSites?.length) return false;
-    if (type ? type === "main_frame" : frameId === 0) return isSiteDisabled(url);
+    if (type === "main_frame") return isSiteDisabled(url);
     if (isSiteDisabled(initiator)) return true;
     if (!(tabId >= 0)) return false;
-    if (pagesOfTabs.has(tabId)) return isSiteDisabled(pagesOfTabs.get(tabId));
 
     return browser.tabs.get(tabId).then(tab => isSiteDisabled(tab.url), () => false);
 }
@@ -100,8 +96,3 @@ function changeSite(url, enabled) {
     if (enabled) return others;
     return isSiteDisabled(url) ? storage.disabledSites : toSiteList([...others, site]);
 }
-
-browser.webNavigation.onCommitted.addListener(({tabId, frameId, url}) => {
-    if (frameId === 0) pagesOfTabs.set(tabId, url);
-});
-browser.tabs.onRemoved.addListener(tabId => pagesOfTabs.delete(tabId));

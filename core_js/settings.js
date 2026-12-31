@@ -275,11 +275,7 @@ function exportSettings() {
     }).then((data) => {
         let blob = new Blob([JSON.stringify(data.response)], {type: 'application/json'});
 
-        browser.downloads.download({
-            'url': URL.createObjectURL(blob),
-            'filename': 'ClearURLs.conf',
-            'saveAs': true
-        }).catch(handleError);
+        saveFile(blob, 'ClearURLs.conf');
     }).catch(handleError);
 }
 
@@ -292,6 +288,11 @@ function importSettings(evt) {
 
     fileReader.onload = function (e) {
         let data = JSON.parse(e.target.result);
+        // Files of older versions and of the original have numbers without a date.
+        if (["totalCounter", "cleanedCounter", "globalurlcounter", "globalCounter"].some(key => key in data)) {
+            const {statisticsSince = null, ...others} = data;
+            data = {...others, statisticsSince}; // after the numbers
+        }
         const length = Object.keys(data).length;
         let i = 0;
 

@@ -21,10 +21,11 @@
 * This script is responsible for setting the badged.
 */
 
-// Counter of each tab. The service worker can be stopped at any time, the browser keeps the text of the badge.
+// Last change of the badge of each tab. The number itself is only kept by the browser, which removes
+// it when a new page opens and not when a page changes its own address.
 const badges = new Map();
 
-// What was cleaned in the address of a page that is still loading.
+// What was cleaned in the address of a page that is still loading, and the address it has by now.
 const pendingBadges = new Map();
 
 /**
@@ -37,38 +38,48 @@ function increaseBadged(quiet = false, request) {
 
     const tabId = request.tabId;
     if (request.type === "main_frame") {
-        pendingBadges.set(tabId, (pendingBadges.get(tabId) || 0) + 1);
+        pendingBadges.set(tabId, {count: (pendingBadges.get(tabId)?.count || 0) + 1, url: request.url});
         return;
     }
 
-    changeBadge(tabId, count => count + 1);
+    changeBadge(tabId, 1);
 }
 
 /**
- * Change the counter of a tab, one change after the other.
+ * Increase the number of a tab, one change after the other.
  */
-function changeBadge(tabId, change) {
-    const previous = badges.get(tabId) || browser.action.getBadgeText({tabId}).then(text => Number(text) || 0);
-
-    badges.set(tabId, previous.then(async count => {
-        const next = change(count);
-        const text = storage.badgedStatus && next > 0 ? next.toString() : "";
+function changeBadge(tabId, number) {
+    const change = (badges.get(tabId) || Promise.resolve()).then(async () => {
+        const count = Number(await browser.action.getBadgeText({tabId})) || 0;
+        const text = storage.badgedStatus ? (count + number).toString() : "";
         await browser.action.setBadgeText({text, tabId});
-        return next;
-    }).catch(() => 0)); // the tab was closed
+    }).catch(() => {}) // the tab was closed
+        .then(() => badges.get(tabId) === change && badges.delete(tabId));
+    badges.set(tabId, change);
 }
 
 /**
- * A new page was opened in a tab: the browser has removed the old badge.
+ * The page of a tab makes another request for itself: a step of the cleaning or a redirection.
  */
-function handlePageCommitted(tabId, url) {
-    // The page that follows a redirection only passes on, see redirect.js.
-    if (url.startsWith(browser.runtime.getURL("html/redirect.html"))) return;
+function handlePageRequest(tabId, url) {
+    const pending = pendingBadges.get(tabId);
+    if (pending) pending.url = url;
+}
 
-    const count = pendingBadges.get(tabId) || 0;
+/**
+ * The address of the page in a tab, as soon as the browser shows it. The page that follows
+ * a redirection only passes on, see redirect.js.
+ */
+function handlePageAddress(tabId, url, isComplete) {
+    const pending = pendingBadges.get(tabId);
+    if (!pending || (!isComplete && withoutHash(pending.url) !== withoutHash(url))) return;
+
     pendingBadges.delete(tabId);
-    badges.delete(tabId);
-    if (count) changeBadge(tabId, () => count);
+    changeBadge(tabId, pending.count);
+}
+
+function withoutHash(url) {
+    return url.split("#")[0];
 }
 
 browser.tabs.onRemoved.addListener(tabId => {

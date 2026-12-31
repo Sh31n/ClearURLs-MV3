@@ -4,7 +4,7 @@
 
 An unofficial version of [ClearURLs](https://github.com/ClearURLs/Addon) by Kevin Röbert for Manifest V3, so that it runs in current Chrome and other Chromium browsers. It removes tracking elements from URLs. The original author is not involved in this version. For Firefox, use the original.
 
-It uses the same [rules](https://docs.clearurls.xyz) from the same server, and has the same popup, settings, log and cleaning tool, plus a few [additions](#additions).
+It uses the same [rules](https://docs.clearurls.xyz) from the same server, and has the same settings, log and cleaning tool, a popup of its own and a few [additions](#additions).
 
 ## Install
 
@@ -12,7 +12,7 @@ It uses the same [rules](https://docs.clearurls.xyz) from the same server, and h
 2. Open `chrome://extensions` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder.
 
-It needs Chromium 128 or later. It is not in the Chrome Web Store and does not update itself, only the ClearURLs rules do. For a new version, replace the files in the folder and press the reload button of the add-on on `chrome://extensions`; the settings stay. A restart of the browser alone is not enough. To take over settings from the original, export them there and import the file here, then turn the original off.
+It needs Chromium 128 or later. It is not in the Chrome Web Store and does not update itself, only the ClearURLs rules do. For a new version, replace the files in the folder and press the reload button of the add-on on `chrome://extensions`; settings and statistics stay. Removing the add-on deletes them, so export them in the settings before that. A restart of the browser alone is not enough. To take over settings from the original, export them there and import the file here, then turn the original off.
 
 ## How it works
 
@@ -26,8 +26,13 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 - **Signed URLs** (`sig`, `hmac` and names that end in `signature`, such as `X-Amz-Signature`) are left as they are, because every change would make them invalid. Redirections are still opened and blocked domains stay blocked.
 - **Extra rules** in `core_js/extra_rules.js`: click IDs of Google, TikTok, Yandex and others, parameters of Instagram, Threads, X, TikTok, YouTube, Trendyol, Hepsiburada and Temu, and exceptions for Facebook downloads, Amazon returns and the login of ssa.gov. They are added to the ClearURLs rules, also after those are updated. Another content blocker with its own list can still remove the same parameters.
 
+- **Statistics with a date:** the popup shows since when they count. That is the day of the installation or of the last reset. Versions up to 1.28.1 did not save it, so after an update from one of them the popup says "since before" the day of the update, until the next reset. Export and import include the date; a file without one is treated like such an update.
+
 ## Differences from the original
 
+- **Language:** English only.
+- **Popup:** black, white and grey, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
+- **Frames:** a frame is cleaned when it is loaded. If a script changes the address of a frame later, without a request, that is not cleaned, because it would need the permission to read the browsing history. The address bar and everything a frame requests are cleaned as before.
 - **Parameters without "="**, for example `?page&feature=share`: rules for single sites are not applied to such a request, because the browser would change `page` to `page=` as well. Rules for all sites are applied. The address bar is cleaned when the page is open.
 - **Rules for single sites** know the usual spelling and lower case. `?FEATURE=share` is only cleaned in the address bar.
 - **Redirections** are followed for pages, not for images, scripts and frames.
@@ -41,11 +46,12 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 |---|---|
 | Access to all sites | URLs are cleaned everywhere |
 | `declarativeNetRequestWithHostAccess` | To clean, redirect and block requests |
-| `webRequest` | To count and log what was cleaned. Nothing is changed with it |
-| `webNavigation`, `scripting` | To clean the address bar and to copy a clean link |
+| `webRequest` | To count and log what was cleaned, and to know when a page has opened. Nothing is changed with it |
+| `scripting` | To clean the address bar and to copy a clean link |
 | `contextMenus` | "Copy clean link location" |
 | `storage`, `unlimitedStorage` | Settings, rules, statistics and log, on your computer only |
-| `downloads` | To export settings and log |
+
+The browser shows no warning for these besides the access to all sites, which has to stay. The original also asks for the browsing history and the downloads.
 
 ## Tests
 

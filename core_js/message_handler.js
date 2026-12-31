@@ -29,6 +29,7 @@ const messageFunctions = {
     setBadgedStatus,
     saveOnExit,
     getSiteStatus,
+    resetStatistics,
 
     /**
      * Switch the add-on on or off for the site of a page.

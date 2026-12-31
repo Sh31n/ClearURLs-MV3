@@ -28,11 +28,11 @@ function createContext({ settings = {}, globals = {}, extraRules = false } = {})
     ready: Promise.resolve(),
     browser: {
       i18n: { getMessage: key => key },
-      webNavigation: { onHistoryStateUpdated: event, onCommitted: event },
+      webRequest: { onResponseStarted: event, onCompleted: event },
       action: { setBadgeText: async () => {}, getBadgeText: async () => '' },
       runtime: { getURL: value => `chrome-extension://test/${value}` },
       scripting: { executeScript(details) { scripts.push(details); return Promise.resolve(); } },
-      tabs: { onRemoved: event },
+      tabs: { onRemoved: event, onUpdated: event },
     },
     saveOnDisk() {}, deferSaveOnDisk() {},
     ...globals,

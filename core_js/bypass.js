@@ -21,6 +21,11 @@
 * One page load without the network rules. Used by the service worker and by redirect.js.
 */
 
+function getBypassFilter(url) {
+    // "|" at the end of a filter means the end of the URL.
+    return "|" + url.split("#")[0].replace(/\|$/, "*");
+}
+
 /**
  * Return the change of the session rules that lets a tab open a URL as it is.
  * It is only for this URL, because the next page can be opened before the rule is removed.
@@ -30,8 +35,7 @@ function getBypass(url, tabId) {
         removeRuleIds: [tabId],
         addRules: [{
             id: tabId, priority: 9000, action: {type: "allow"},
-            // "|" at the end of a filter means the end of the URL.
-            condition: {urlFilter: "|" + url.split("#")[0].replace(/\|$/, "*"), tabIds: [tabId], resourceTypes: ["main_frame"]}
+            condition: {urlFilter: getBypassFilter(url), tabIds: [tabId], resourceTypes: ["main_frame"]}
         }]
     };
 }

@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.28.2 MV3] - 2026-12-31
+
+### Added
+- The popup shows since when the statistics count. After an update from an older version it says "since before", because the date was not saved
+- The popup has a dark and a light theme, and asks before the statistics are reset
+
+### Changed
+- English only, the other 21 languages were removed
+- New popup in black, white and grey, except for the logo, without the donation dialog and the state of the rules
+- The permissions `webNavigation` ("Read your browsing history") and `downloads` ("Manage your downloads") are not needed any more. If a script changes the address of a frame without a request, that is not cleaned any more
+- Exported files are saved like every other download. The browser only asks for the folder if its settings say so
+
+### Fixed
+- An address with more than 20 scattered tracking fields could end on an error page
+
 ## [1.28.1 MV3] - 2026-12-31
 
 ### Added
