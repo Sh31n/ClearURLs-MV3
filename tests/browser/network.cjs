@@ -122,29 +122,21 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
     if (state === 'DIFFERENT') wrong.push(`${kind}\n  url      ${url}\n  original ${expected}\n  browser  ${results[i]}`);
   });
 
-  // Several tabs, but all pages of one site in the same tab, so that the requests can be told apart.
-  const sites = [...new Set([...pages.keys()].map(url => new URL(url).origin))];
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    const page = await browser.context.newPage();
-    while (sites.length) {
-      const origin = sites.shift();
-      for (const [url, name] of [...pages].filter(([url]) => new URL(url).origin === origin)) {
-        const from = browser.requests.length;
-        const clean = original.clean(url);
-        const blocked = original.request(url, 'main_frame').cancel && clean === url;
-        const expected = blocked ? 'blocked page' : new URL(clean).href;
-        await page.goto(url).catch(() => {});
-        if (!blocked) await page.waitForURL(u => u.protocol !== 'chrome-extension:', { timeout: 10000 }).catch(() => {});
-        const actual = page.url().includes('/html/siteBlockedAlert.html?source=' + url) ? 'blocked page' : page.url();
-        const leaked = clean !== url && new URL(clean).origin !== new URL(url).origin && browser.requests.slice(from).some(r => new URL(r.url).origin === new URL(url).origin);
-        // The browser itself opens some hosts with https only, such as medium.com.
-        const isSame = actual === expected || actual === expected.replace(/^http:/, 'https:');
-        const state = isSame && !leaked ? 'same' : 'DIFFERENT';
-        (count.page ??= {})[state] = (count.page[state] || 0) + 1;
-        if (state === 'DIFFERENT') wrong.push(`page ${name}\n  url      ${url}\n  original ${expected}\n  browser  ${actual}${leaked ? ' LEAKED' : ''}`);
-      }
-      }
-  }));
+  for (const [url, name] of pages) {
+    browser.requests.length = 0;
+    const clean = original.clean(url);
+    const blocked = original.request(url, 'main_frame').cancel && clean === url;
+    const expected = blocked ? 'blocked page' : new URL(clean).href;
+    await page.goto(url).catch(() => {});
+    if (!blocked) await page.waitForURL(u => u.protocol !== 'chrome-extension:', { timeout: 10000 }).catch(() => {});
+    const actual = page.url().includes('/html/siteBlockedAlert.html?source=' + url) ? 'blocked page' : page.url();
+    const leaked = clean !== url && new URL(clean).origin !== new URL(url).origin && browser.requests.some(r => new URL(r.url).origin === new URL(url).origin);
+    // The browser itself opens some hosts with https only, such as medium.com.
+    const isSame = actual === expected || actual === expected.replace(/^http:/, 'https:');
+    const state = isSame && !leaked ? 'same' : 'DIFFERENT';
+    (count.page ??= {})[state] = (count.page[state] || 0) + 1;
+    if (state === 'DIFFERENT') wrong.push(`page ${name}\n  url      ${url}\n  original ${expected}\n  browser  ${actual}${leaked ? ' LEAKED' : ''}`);
+  }
 
   console.log(`part ${part}/${parts}:`, list.length, 'requests,', pages.size, 'pages,', Math.round((Date.now() - started) / 1000), 's', JSON.stringify(count));
   fs.writeFileSync(process.env.OUT || path.join(require('node:os').tmpdir(), `clearurls-network-${part}.txt`), wrong.join('\n'));
