@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.29.1 MV3] - 2027-01-01
+
+### Added
+- Tracking parameters of PayPal, PlayStation, Uber, wired.co.uk, Instagram, Hepsiburada, n11 and the search of Google
+- Share buttons that open the share window of the system pass on the clean address as well
+
 ## [1.29.0 MV3] - 2026-12-31
 
 ### Added
