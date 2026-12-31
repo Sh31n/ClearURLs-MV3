@@ -116,6 +116,64 @@ const groups = {
         await until(() => page.frames()[1]?.url(), `https://b.example/f${i}?a=1#x=1`, 4000);
       }
     });
+    await check('frames: a script changes the address without a request', async () => {
+      await open('https://a.example/');
+      await page.evaluate(() => { document.body.innerHTML = '<iframe src="https://b.example/f"></iframe>'; });
+      await until(() => page.frames()[1]?.url(), 'https://b.example/f');
+      await page.frames()[1].waitForLoadState();
+      await page.frames()[1].evaluate(() => history.pushState({ a: 1 }, '', '/n?utm_source=1&q=1'));
+      await until(() => page.frames()[1].url(), 'https://b.example/n?q=1');
+      assert.deepEqual(await page.frames()[1].evaluate(() => history.state), { a: 1 });
+      await page.frames()[1].evaluate(() => history.replaceState(null, '', '/r?utm_source=1#part'));
+      await until(() => page.frames()[1].url(), 'https://b.example/r#part');
+      await page.frames()[1].evaluate(() => { location.hash = 'utm_source=1'; });
+      await sleep(400);
+      assert.equal(page.frames()[1].url(), 'https://b.example/r#utm_source=1', 'a jump inside of the page');
+      await b.send('setData', 'historyListenerEnabled', false);
+      await page.frames()[1].evaluate(() => history.pushState(null, '', '/n?utm_source=2'));
+      await sleep(400);
+      assert.equal(page.frames()[1].url(), 'https://b.example/n?utm_source=2');
+      await b.send('setData', 'historyListenerEnabled', true);
+    });
+    await check('address: the first script of a page does not see tracking behind #', async () => {
+      for (let i = 0; i < 15; i++) {
+        await open(`https://early.example/${i}#part=1&utm_source=2&xtor=RSS-1`);
+        assert.equal(await page.evaluate(() => window.seen), '#part=1');
+      }
+      await open('https://early.example/x#fbclid=1');
+      assert.equal(await page.evaluate(() => window.seen), '');
+      assert.equal(page.url(), 'https://early.example/x');
+      for (const url of ['https://early.example/?sig=1#utm_source=1', 'https://early.example/#/route?utm_source=1', 'https://early.example/#access_token=1&state=2']) {
+        await open(url);
+        assert.equal(page.url(), url);
+      }
+    });
+    await check('redirection in a frame, an image, a script and a request: the wrapper gets no request', async () => {
+      const wrap = target => 'https://www.google.com/url?sa=D&q=' + encodeURIComponent(target);
+      await open('https://csp.example/');
+      const all = async url => {
+        b.requests.length = 0;
+        await page.evaluate(async url => {
+          document.body.innerHTML = '';
+          for (const [name, more] of [['iframe'], ['iframe', { sandbox: '' }], ['img'], ['script']]) {
+            const element = Object.assign(document.createElement(name), more, { src: url });
+            await new Promise(resolve => { element.onload = element.onerror = resolve; document.body.append(element); });
+          }
+          await fetch(url);
+        }, url);
+        return b.requests.map(r => r.url);
+      };
+      assert.deepEqual(await all(wrap('https://b.example/a%20b/%C3%A9?x=1%2B2&utm_source=1&y=3')), Array(5).fill('https://b.example/a%20b/%C3%A9?x=1%2B2&y=3'));
+      assert.deepEqual(await all(wrap('https://b.example')), Array(5).fill('https://b.example/'));
+      await page.evaluate(url => { document.body.innerHTML = `<iframe src="${url}"></iframe>`; }, wrap('https://b.example/f?a=1#part=%20x&utm_source=1'));
+      await until(() => page.frames()[1]?.url(), 'https://b.example/f?a=1#part=%20x');
+      // The browser stops a frame after 20 steps, so a long target goes over the wrapper as before.
+      const long = wrap('https://b.example/' + 'x/'.repeat(40));
+      // uBlock Origin in Helium opens the target of such a frame itself.
+      const requests = await all(long);
+      if (process.env.CHROME) requests[0] = long;
+      assert.deepEqual([requests[0], requests[2], requests[3], requests[4]], [long, ...Array(3).fill('https://b.example/' + 'x/'.repeat(40))]);
+    });
     await check('a bypass ends when its URL is a file', async () => {
       const url = 'https://www.google.com/url?q=https%3A%2F%2F&file=1';
       await open(url);
@@ -175,6 +233,20 @@ const groups = {
       await until(() => badge(b, 'https://b.example/to'), '1');
       await b.run(() => { storage.totalCounter = 7; storage.cleanedCounter = 3; });
     });
+    await check('a redirection in an image counts once, and its target as a new address', async () => {
+      await page.goto('https://image.example/');
+      const before = await b.run(() => [storage.totalCounter, storage.cleanedCounter]);
+      await b.send('setData', 'loggingStatus', true);
+      await page.evaluate(() => fetch('https://www.google.com/url?sa=D&q=' + encodeURIComponent('https://b.example/i%20j?mtm_zz=1&b=2&c=3')));
+      // Two parameters and the redirection, then three parameters of the target and the two that stay.
+      await until(() => b.run(([a, c]) => [storage.totalCounter - a, storage.cleanedCounter - c], before), [8, 2]);
+      await until(() => badge(b, 'https://image.example/'), '2');
+      const log = (await b.send('getData', 'log')).response.log;
+      assert.deepEqual(log.map(e => e.after), ['https://b.example/i j?mtm_zz=1&b=2&c=3', 'https://b.example/i%20j?b=2&c=3']);
+      await b.send('setData', 'loggingStatus', false);
+      await b.run(() => { storage.log.log = []; });
+      await b.run(() => { storage.totalCounter = 7; storage.cleanedCounter = 3; });
+    });
     await check('the badge starts again on a new page', async () => {
       await page.goto('https://b.example/');
       await sleep(300);
@@ -221,6 +293,53 @@ const groups = {
       await log.waitForSelector('#logTable tbody tr');
       assert.match(await log.innerText('#logTable tbody'), /e\.example\/3\?fbclid=1/);
       if (process.env.SHOTS) await log.screenshot({ path: process.env.SHOTS + '/log.png' });
+    });
+  },
+
+  async etag(b) {
+    const page = await b.context.newPage();
+    const log = async () => (await b.send('getData', 'log')).response.log.map(entry => entry.before).filter(url => !url.endsWith('/favicon.ico'));
+    const get = path => page.evaluate(path => fetch(path, { cache: 'no-store' }).then(r => r.headers.get('etag')), path);
+    const listens = () => b.run(() => chrome.webRequest.onHeadersReceived.hasListener(logETag));
+
+    await check('ETag filter: entries in the log, only if both are on', async () => {
+      await b.send('setData', 'loggingStatus', true);
+      assert.equal(await listens(), false);
+      await b.send('setData', 'eTagFiltering', true);
+      assert.equal(await listens(), true);
+      await page.goto('https://a.example/');
+      await until(async () => (await log()).includes('https://a.example/'), true);
+      await b.run(() => { storage.log.log = []; });
+      const before = await b.run(() => storage.cleanedCounter);
+      assert.equal(await get('/one'), null);
+      await until(log, ['https://a.example/one']);
+      assert.equal((await b.send('getData', 'log')).response.log[0].rule, 'ETag header was removed from this request');
+      assert.equal(await b.run(() => storage.cleanedCounter), before, 'not in the statistics, as in the original');
+      await b.send('setData', 'loggingStatus', false);
+      assert.equal(await listens(), false);
+      assert.equal(await get('/two'), null);
+      await b.send('setData', 'loggingStatus', true);
+    });
+    await check('ETag filter: no entry where nothing is removed', async () => {
+      await b.run(() => { storage.log.log = []; });
+      await b.send('setSiteStatus', 'https://off.example/', false);
+      await page.goto('https://off.example/');
+      assert.equal(await get('/x'), '"abc"');
+      await page.goto('http://192.168.1.5/');
+      assert.equal(await get('/x'), '"abc"');
+      await sleep(400);
+      assert.deepEqual(await log(), []);
+    });
+    await check('ETag filter: goes on after a stop of the service worker', async () => {
+      await page.goto('https://a.example/');
+      const session = await b.context.newCDPSession(b.ui);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await sleep(500);
+      await get('/wakes');
+      await sleep(800);
+      await get('/three');
+      await until(async () => (await log()).includes('https://a.example/three'), true);
     });
   },
 
@@ -672,7 +791,7 @@ const groups = {
       await load(OFF[0], OFF);
       const frame = page.frames().find(f => f.url().startsWith('https://frame.example'));
       await frame.evaluate(() => history.pushState(null, '', '/g?utm_source=1'));
-      await sleep(400);
+      await sleep(600);
       assert.equal(frame.url(), 'https://frame.example/g?utm_source=1');
     });
     await check('other sites are still cleaned: links from the site, its files in other pages', async () => {
@@ -851,7 +970,7 @@ const groups = {
       await open('https://a.example/');
       assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], 'https://b.example/x?a=1');
     });
-    const scripts = () => b.ui.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).map(s => s.id).sort().join());
+    const scripts = () => b.ui.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).map(s => s.id).filter(id => id.startsWith('copy-')).sort().join());
     const ALL = 'copy-link,copy-share,copy-share-page';
     await check('off: main switch, option, and site', async () => {
       await b.send('setData', 'cleanCopying', true);
@@ -867,6 +986,7 @@ const groups = {
         assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], 'https://b.example/x?a=1');
         await b.send('setData', key, false);
         assert.equal(await scripts(), '');
+        if (key === 'globalStatus') assert.equal(await b.ui.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
         await isOff();
         await b.send('setData', key, true);
         assert.equal(await scripts(), ALL);
@@ -1007,6 +1127,8 @@ const groups = {
         response.setHeader('content-type', 'text/javascript');
         return "self.onactivate = event => event.waitUntil(clients.claim()); self.onfetch = event => { if (event.request.mode === 'navigate') event.respondWith(new Response('from the worker', { headers: { 'content-type': 'text/html' } })); };";
       }
+      if (url.startsWith('https://early.example/')) return '<!doctype html><script>window.seen = location.hash</script><title>test</title><body>ok';
+      if (url === 'https://csp.example/') response.setHeader('content-security-policy', "default-src 'self' https://www.google.com https://b.example");
       if (url === 'https://www.ssa.gov/myaccount') { response.statusCode = 302; response.setHeader('location', url + '?utm_source=again'); return ''; }
       if (url.startsWith('https://www.off.example/')) return '<!doctype html><title>test</title><body><img src="https://cdn.example/i?mtm_zz=1"><iframe src="https://frame.example/f?mtm_zz=1"></iframe>';
       if (url.startsWith('https://frame.example/')) return '<!doctype html><title>test</title><body><img src="https://deep.example/d?mtm_zz=1">';

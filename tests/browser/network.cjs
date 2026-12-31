@@ -11,6 +11,10 @@ const { context: tools } = createContext({ extraRules: true });
 const catalog = JSON.parse(JSON.stringify({ providers: tools.withExtraRules(bundled.providers) }));
 const [part = 0, parts = 1] = (process.argv[2] || '0/1').split('/').map(Number);
 const TARGET = 'https://target.example/p%20q?a=1&b=2';
+// For redirections in frames, images and scripts. The rules decode them one character at a time, and
+// only once, as the site itself does. The original goes on as long as something is left to decode.
+const EMBEDDED_TARGETS = ['https://target.example', 'https://target.example/%25/a+b/%C3%A9%2Fc?x=1%2B2&y=@,;$:#z=1&utm_source=2',
+  'https://target.example/\u00fc \u0131?q=a b&utm_source=1&a=2', 'https://l.facebook.com/l.php?u=https%3A%2F%2Ftarget.example%2Ftwice%3Fa%3D1'];
 
 (async () => {
   const original = await loadOriginal({ rules: catalog,
@@ -20,6 +24,7 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
 
   const fetches = new Map(); // URL -> kind
   const pages = new Map();
+  const targets = new Map(); // redirection in a frame, an image or a script -> target
   const put = (kind, url) => {
     // A page with https cannot fetch http. The rules make no difference between them.
     url = url.replace(/^http:/, 'https:');
@@ -67,7 +72,13 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
       for (const url of urls.slice(0, 2)) {
         for (const target of [encodeURIComponent(TARGET), 'zz']) {
           const wrapped = url.replace('TARGETMARK', target);
-          if (isURL(wrapped)) pages.set(new URL(wrapped).href, name);
+          if (!isURL(wrapped)) continue;
+          pages.set(new URL(wrapped).href, name);
+          for (const other of target === 'zz' ? [] : [TARGET, ...EMBEDDED_TARGETS]) {
+            const embedded = url.replace('TARGETMARK', encodeURIComponent(other));
+            put('embedded', embedded);
+            targets.set(new URL(embedded.replace(/^http:/, 'https:')).href.split('#')[0], new URL(other).href);
+          }
         }
       }
     }
@@ -83,7 +94,6 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
       const result = original.request(url);
       if (result.cancel || result.redirectUrl === 'javascript:void(0)') return 'blocked';
       if (!result.redirectUrl) break;
-      if (new URL(result.redirectUrl).origin !== new URL(url).origin) return 'wrapper';
       url = result.redirectUrl;
     }
     return new URL(url).href.split('#')[0];
@@ -109,15 +119,17 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
 
   const count = {};
   const wrong = [];
+  const limits = new Set();
   list.forEach((url, i) => {
     const kind = fetches.get(url);
-    const expected = expectedFetch(url);
-    // Known limits, see README: names of single sites in unusual upper case or next to a parameter
-    // without "=", and sites with an exception that depends on a parameter.
-    const isValueless = /[?&][^=&]*(?:&|$)/.test(url.slice(url.indexOf('?')));
-    const limit = kind === 'case' || kind === 'exception' || isValueless;
-    const state = expected === 'wrapper' ? 'wrapper (left alone)' : expected === results[i] ? 'same'
-      : limit && results[i].startsWith(expected.split('?')[0]) && results[i].length > expected.length ? 'known limit' : 'DIFFERENT';
+    const expected = expectedFetch(targets.get(url) ?? url);
+    // Known limit: sites with an exception that depends on a parameter.
+    // A target without "https://", in Base64 or with more than one parameter is only read for pages.
+    const isLeft = results[i].split('?')[0] === url.split('?')[0] && !expected.startsWith(new URL(url).origin);
+    const limit = kind === 'exception' || isLeft;
+    const state = expected === results[i] ? 'same'
+      : limit && (isLeft || results[i].startsWith(expected.split('?')[0]) && results[i].length > expected.length) ? 'known limit' : 'DIFFERENT';
+    if (isLeft && state === 'known limit') limits.add(url.slice(0, 90));
     (count[kind] ??= {})[state] = (count[kind][state] || 0) + 1;
     if (state === 'DIFFERENT') wrong.push(`${kind}\n  url      ${url}\n  original ${expected}\n  browser  ${results[i]}`);
   });
@@ -139,6 +151,7 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
   }
 
   console.log(`part ${part}/${parts}:`, list.length, 'requests,', pages.size, 'pages,', Math.round((Date.now() - started) / 1000), 's', JSON.stringify(count));
+  if (process.env.LIMITS) console.log([...limits].join('\n'));
   fs.writeFileSync(process.env.OUT || path.join(require('node:os').tmpdir(), `clearurls-network-${part}.txt`), wrong.join('\n'));
   if (!process.env.OUT) console.log(wrong.slice(0, 10).join('\n'));
   await browser.stop();

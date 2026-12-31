@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.29.2 MV3] - not released
+
+### Added
+- Redirections are also opened directly in frames, images, scripts and other requests of a page. The redirecting site gets no request
+- If a script changes the address of a frame without a request, it is cleaned. This needs no further permission
+- Usual tracking fields behind "#" are removed before the first script of a page can read them
+- The ETag filter writes entries into the log again
+
+### Fixed
+- Rules for single sites work next to a parameter without "=", such as `?page&feature=share`, and in every spelling, such as `?FEATURE=share`
+
+### Changed
+- The network rules use less space, so all of this fits into the same number of rules
+
 ## [1.29.1 MV3] - 2027-01-01
 
 ### Added

@@ -24,8 +24,7 @@
 *   content/copy_share.js       share buttons, passes the question on to this file
 *   content/copy_share_page.js  share buttons, runs in the page
 *
-* The scripts are registered here and not in the manifest. So nothing of them runs on a page
-* where the add-on or this option is off.
+* content_scripts.js registers them.
 */
 
 // Sites with a button that copies an address with tracking.
@@ -36,36 +35,7 @@ const SHARE_BUTTON_SITES = ["youtube.com", "youtu.be", "instagram.com", "threads
     "trendyol.com", "hepsiburada.com", "n11.com", "temu.com", "aliexpress.com", "ebay.com", "etsy.com",
     "amazon.com", "amazon.com.tr", "amazon.de", "amazon.co.uk", "amazon.fr", "amazon.it", "amazon.es", "amazon.nl"];
 
-// Settings that change which scripts are registered.
-const COPY_SETTINGS = ["globalStatus", "cleanCopying", "disabledSites"];
-
 const MAX_COPIED_URLS = 20;
-
-let copyScriptsQueue = Promise.resolve();
-
-function toMatchPattern(site) {
-    return /^[\d.]+$/.test(site) ? `*://${site}/*` : `*://*.${site}/*`;
-}
-
-function updateCopyScripts() {
-    copyScriptsQueue = copyScriptsQueue.then(async () => {
-        const old = await browser.scripting.getRegisteredContentScripts();
-        if (old.length) await browser.scripting.unregisterContentScripts({ids: old.map(({id}) => id)});
-        if (!storage.globalStatus || !storage.cleanCopying) return;
-
-        const common = {allFrames: true};
-        if (storage.disabledSites.length) common.excludeMatches = storage.disabledSites.map(toMatchPattern);
-        const share = {...common, matches: SHARE_BUTTON_SITES.map(toMatchPattern), runAt: "document_start"};
-
-        await browser.scripting.registerContentScripts([
-            {...common, id: "copy-link", js: ["core_js/content/copy_link.js"], matches: ["http://*/*", "https://*/*"]},
-            {...share, id: "copy-share", js: ["core_js/content/copy_share.js"]},
-            {...share, id: "copy-share-page", js: ["core_js/content/copy_share_page.js"], world: "MAIN"}
-        ]);
-    }).catch(handleError);
-
-    return copyScriptsQueue;
-}
 
 /**
  * Clean addresses for a page. A page that was already open asks also if the add-on is off by now.

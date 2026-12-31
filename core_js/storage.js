@@ -340,6 +340,7 @@ browser.storage.onChanged.addListener(async (changes, area) => {
 
         setData(key, newValue);
         if (key === "ClearURLsData" || key === "ownRules") start();
+        if (ETAG_LOG_SETTINGS.includes(key)) updateETagLog();
     }
 });
 
@@ -354,7 +355,7 @@ async function handleStartup() {
     changeIcon();
     setBadgedStatus();
     await updateContextMenu();
-    await updateCopyScripts();
+    await updateContentScripts();
     await updateNetworkRules();
     await checkForNewRules();
 }

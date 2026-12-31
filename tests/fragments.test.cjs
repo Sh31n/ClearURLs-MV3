@@ -98,3 +98,38 @@ for (const [fragment, expected] of [
     assert.deepEqual(addon.request(input), { redirectUrl: output });
   });
 }
+
+// content/fragment.js removes the usual names before the page can read them.
+const fragmentSource = fs.readFileSync(path.join(__dirname, '../core_js/content/fragment.js'), 'utf8');
+function openPage(url) {
+  const location = new URL(url);
+  const history = { state: null, replaceState(state, title, address) { location.href = address; } };
+  vm.runInNewContext(fragmentSource, { location, history });
+  return location.href;
+}
+
+test('fragment script: removes the same as the rules for all sites', async () => {
+  const addon = await loadAddon({ extraRules: true });
+  const names = [...fragmentSource.split('"i")')[0].matchAll(/"([^"\n]*\|[^"\n]*)"/g)].map(match => match[1]).join('')
+    .replace('^(?:', '').replace(/\)\$$/, '').replace('utm_[a-z_]+', 'utm_source|utm_term_x').replace(/\[0-9\]\+/g, '12');
+  const { listMatches, parseRegExp } = addon.context;
+  const list = Array.from(listMatches(parseRegExp(names)));
+  assert.ok(list.length > 30 && list.includes('Echobox'.toLowerCase()) && list.includes('mc_eid'), list.join());
+  for (const name of list) {
+    const url = `https://example.com/p?q=1#a=1&${name}=x&b`;
+    assert.equal(openPage(url), 'https://example.com/p?q=1#a=1&b', name);
+    assert.equal(addon.clean(url), 'https://example.com/p?q=1#a=1&b', name);
+  }
+});
+
+for (const [url, expected] of [
+  ['https://a.example/#utm_source=1', 'https://a.example/'],
+  ['https://a.example/x#part&UTM_Source=1&c=2', 'https://a.example/x#part&c=2'],
+  ['https://a.example/#xtor=RSS-1-[a]&&b=1', 'https://a.example/#&b=1'],
+  ['https://a.example/#utm_source', 'https://a.example/#utm_source'],
+  ['https://a.example/#/route?utm_source=1', 'https://a.example/#/route?utm_source=1'],
+  ['https://a.example/#access_token=1&state=utm_source=2', 'https://a.example/#access_token=1&state=utm_source=2'],
+  ['https://a.example/?X-Amz-Signature=1#utm_source=1', 'https://a.example/?X-Amz-Signature=1#utm_source=1'],
+  ['http://192.168.1.5/#utm_source=1', 'http://192.168.1.5/#utm_source=1'],
+  ['http://localhost:8080/#utm_source=1', 'http://localhost:8080/#utm_source=1'],
+]) test(`fragment script: ${url}`, () => assert.equal(openPage(url), expected));

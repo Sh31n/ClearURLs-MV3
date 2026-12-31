@@ -16,9 +16,9 @@ It needs Chromium 128 or later. It is not in the Chrome Web Store and does not u
 
 ## How it works
 
-In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 730 at the moment (the browser allows 1000 of this kind), and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
+In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 740 at the moment (the browser allows 1000 of this kind), and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
 
-Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request. If the target does not open within a few seconds, the page shows the address as a link.
+Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request. If the target does not open within a few seconds, the page shows the address as a link. Frames, images and scripts cannot use such a page. There the rules read the target themselves, one escaped character after the other, before anything is sent.
 
 ## Additions
 
@@ -35,13 +35,9 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 
 - **Language:** English only.
 - **Popup:** a new layout in the old colours, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
-- **Frames:** a frame is cleaned when it is loaded. If a script changes the address of a frame later, without a request, that is not cleaned, because it would need the permission to read the browsing history. The address bar and everything a frame requests are cleaned as before.
-- **Parameters without "="**, for example `?page&feature=share`: rules for single sites are not applied to such a request, because the browser would change `page` to `page=` as well. Rules for all sites are applied. The address bar is cleaned when the page is open.
-- **Rules for single sites** know the usual spelling and lower case. `?FEATURE=share` is only cleaned in the address bar.
-- **Redirections** are followed for pages, not for images, scripts and frames.
-- **Fields behind "#"** are removed when the page opens, not before. They are never sent to a server.
+- **Redirections in frames, images and scripts** are followed if the target is a complete address in one parameter, which is the usual form. A frame whose target has more than 13 escaped characters goes over the redirecting site, because the browser stops a frame after 20 steps. The target is decoded once, the original decodes it as often as it can.
+- **Fields behind "#"** are never sent to a server. About 40 usual names, such as `utm_source`, `fbclid` and `xtor`, are removed before the page can read them, the others right after it has opened.
 - **Detectable:** a site that knows the ID of this add-on can find out that it is installed, because two of its pages have to be reachable from the web.
-- The ETag filter leaves no entries in the log.
 
 ## Permissions
 
@@ -50,7 +46,7 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 | Access to all sites | URLs are cleaned everywhere |
 | `declarativeNetRequestWithHostAccess` | To clean, redirect and block requests |
 | `webRequest` | To count and log what was cleaned, and to know when a page has opened. Nothing is changed with it |
-| `scripting` | To clean the address bar and copied links |
+| `scripting` | To clean the address bar, the addresses of frames and copied links |
 | `contextMenus` | "Copy clean link location" |
 | `storage`, `unlimitedStorage` | Settings, rules, statistics and log, on your computer only |
 

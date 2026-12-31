@@ -27,6 +27,7 @@
 *   disabledSite  sites where the add-on is switched off, see disabled_sites.js
 *   ping          block pings
 *   bypass        one page load without the rules, see bypass.js
+*   decode        read the target of a redirection in a frame, an image or a script
 *   local         leave local hosts alone
 *   etag          remove the ETag header
 *   redirect      open html/redirect.html, which decodes the target of a redirection
@@ -38,14 +39,21 @@
 *                 the browser asks again after each removal
 *   block         domain blocking, after the global rules
 *   raw           rules for other parts of the URL, of sites without exceptions
-*   valueless     URLs with a parameter without "=". Removing parameters by name would
-*                 change "?a&b=1" to "?a=&b=1", so the zones below are not used there
-*   zone          rules of single sites, the most specific URL pattern first
+*   zone          rules of single sites, the most specific URL pattern first. Like the global
+*                 rules they only match if there is something to remove
+*   plainSkip     URLs with a parameter without "=", for the next layer
+*   plain         sites whose URL pattern reaches into the query. The browser removes the names
+*                 itself there, which changes "?a&b=1" to "?a=&b=1"
+*   embeddedSkip  redirections in frames with a target that takes too many steps
+*   embedded      redirections in frames, images and scripts. They cannot use a page, so the decode
+*                 layer reads the target
 */
 const DNR_PRIORITY = {
     disabledSite: 9700,
     ping: 9500,
     bypass: 9000,
+    decode: 8600,
+    decodeRest: 8590,
     local: 8500,
     etag: 8400,
     redirect: 8000,
@@ -59,9 +67,17 @@ const DNR_PRIORITY = {
     blockSkip: 5970,
     block: 5960,
     raw: 5950,
-    valueless: 5900,
-    zone: 5000
+    zone: 5000,
+    plainSkip: 4900,
+    plain: 4000,
+    embeddedSkip: 3950,
+    embedded: 3900
 };
+
+// Order within a zone. An exception ends with a rule that stops the zones around it.
+const ZONE_STEP = 10;
+const ZONE_RAW = 6;
+const ZONE_NAMES = 2;
 
 // Parameter names of a rule are listed one by one up to this number, else a regular expression is used.
 const MAX_LISTED_NAMES = 150;
@@ -278,6 +294,19 @@ function asRawName(rule) {
 }
 
 /**
+ * How many entries of a list fit into the rules that make() returns for them.
+ */
+async function countFitting(list, make, isSupported) {
+    let count = 0;
+    for (let step = 2 ** Math.floor(Math.log2(list.length)); step >= 1; step /= 2) {
+        if (count + step > list.length) continue;
+        const rules = make(list.slice(0, count + step));
+        if ((await Promise.all(rules.map(rule => isSupported(rule.regexFilter)))).every(Boolean)) count += step;
+    }
+    return count;
+}
+
+/**
  * Split names into as few rules as the memory limit for regular expressions allows.
  *
  * @param {String} base         pattern for the URL up to the query
@@ -286,35 +315,204 @@ function asRawName(rule) {
  * @return {Promise<Object[]>}  regexFilter and regexSubstitution of each rule
  */
 async function packNames(base, names, isSupported) {
-    if (!names.length) return [];
+    base = shortenBase(base);
+    const packed = [];
+    // The browser needs less memory if names with the same beginning are next to each other.
+    let rest = [...new Set(names)].sort();
 
-    const field = "(?:" + names.join("|") + ")(?:=[^&#]*)?";
+    while (rest.length) {
+        // One rule for everything if there are only a few names, else two rules for as many as possible.
+        const single = packSingle(base, rest);
+        if (await isSupported(single.regexFilter)) return packed.concat(single);
 
+        const count = await countFitting(rest, names => packPair(base, names), isSupported);
+        if (count) {
+            packed.push(...packPair(base, rest.slice(0, count)));
+            rest = rest.slice(count);
+            continue;
+        }
+
+        // One expression with many names is too long: take the names one by one.
+        const names = splitName(rest[0]);
+        if (names.length < 2) console.warn("[ClearURLs]: No network rule possible for", rest[0]);
+        rest = (names.length < 2 ? [] : names).concat(rest.slice(1));
+    }
+
+    return packed;
+}
+
+function splitName(name) {
+    const names = listMatches(parseRegExp(name)) || [];
+    return names.every(name => /^[\w.~-]+$/.test(name)) ? names.sort().map(name => name.replace(/\./g, "\\.")) : [];
+}
+
+/**
+ * Write the usual parts of a URL pattern in a shorter way, so that there is more space for names.
+ */
+function shortenBase(base) {
+    return base
+        .replace(/^https\?:\\\/\\\//, "[^/]*//")
+        .replace("//(?:[a-z0-9-]+\\.)*?", "//(?:[^/?#]*\\.)?")
+        // More letters and more levels are part of what follows.
+        .replace(/\(\?:\\\.\[a-z\]\{2,\}\)\{1,\}\[\^\?#\]\*$/, "\\.[a-z][a-z][^?#]*");
+}
+
+function packSingle(base, names) {
+    const field = `(?:${names.join("|")})(?:=[^&#]*)?`;
     const later = `(\\?[^#]*?)(?:&${field})+((?:[&#].*)?)`;
     const first = `(\\?)(?:${field}&)+(.*)`;
     const only = `\\?${field}((?:#.*)?)`;
 
-    const single = {
-        regexFilter: `^(${base})(?:${later}|${first}|${only})$`,
-        regexSubstitution: "\\1\\2\\3\\4\\5\\6"
-    };
-    if (await isSupported(single.regexFilter)) return [single];
+    return {regexFilter: `^(${base})(?:${later}|${first}|${only})$`, regexSubstitution: "\\1\\2\\3\\4\\5\\6"};
+}
 
-    const triple = [
-        {regexFilter: `^(${base})${later}$`, regexSubstitution: "\\1\\2\\3"},
-        {regexFilter: `^(${base})${first}$`, regexSubstitution: "\\1\\2\\3"},
-        {regexFilter: `^(${base})${only}$`, regexSubstitution: "\\1\\2"}
+/**
+ * The names are only once in each expression, so there is space for more of them.
+ */
+function packPair(base, names) {
+    const field = `(?:${names.join("|")})(?:=[^&#]*)?`;
+
+    return [
+        // Fields with another one behind them
+        {regexFilter: `^(${base}\\?(?:[^#]*?&)??)(?:${field}&)+(.*)$`, regexSubstitution: "\\1\\2"},
+        // The last field
+        {regexFilter: `^(${base})(?:(\\?[^#]*)&|\\?)${field}(#.*)?$`, regexSubstitution: "\\1\\2\\3"}
     ];
-    if ((await Promise.all(triple.map(rule => isSupported(rule.regexFilter)))).every(Boolean)) return triple;
+}
 
-    if (names.length === 1) {
-        console.warn("[ClearURLs]: No network rule possible for", names[0]);
-        return [];
+/**
+ * Return the hosts of a URL pattern that stands for whole sites with their subdomains, else null.
+ */
+function getPatternHosts(pattern) {
+    const start = /^\^?https\?:\\\/\\\/(?:\(\?:\[a-z0-9-\]\+\\\.\)\*\?|\(\[a-z0-9-\.\]\*\\\.\))/.exec(pattern);
+    if (!start) return null;
+
+    let hosts = null;
+    try {
+        // A point without a backslash is meant as a point.
+        const host = pattern.slice(start[0].length).replace(/\\\/$/, "").replace(/\\?\./g, "\\.");
+        hosts = listMatches(parseRegExp(host));
+    } catch (error) { /* not a plain host */ }
+    return hosts?.length && hosts.every(host => /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host)) ? hosts : null;
+}
+
+/**
+ * Join patterns for whole URLs with the same end into as few expressions as possible.
+ *
+ * @param {String[]} patterns   without groups that capture. Each starts with "^https?://"
+ * @param {String} end          expression for the rest of the URL
+ * @param {String[]} [tooLong]  gets the patterns that are too long, else there is a warning
+ * @param isSupported           asks the browser if it can use an expression
+ * @return {Promise<String[]>}
+ */
+async function joinPatterns(patterns, end, isSupported, tooLong = null) {
+    const make = list => [{regexFilter: `^[^/]*//(?:${list.join("|")})${end}`}];
+    const joined = [];
+    let rest = [...new Set(patterns)].map(pattern => pattern.replace(/^\^https\?:\\?\/\\?\//, "")
+        .replace(/^\(\?:\[a-z0-9-\]\+\\\.\)\*\?/, "(?:[^/?#]*\\.)?")).sort();
+
+    while (rest.length) {
+        const count = await countFitting(rest, make, isSupported);
+        if (count) joined.push(make(rest.slice(0, count))[0].regexFilter);
+        else if (tooLong) tooLong.push(rest[0]);
+        else console.warn("[ClearURLs]: No network rule possible for", rest[0]);
+        rest = rest.slice(count || 1);
+    }
+    return joined;
+}
+
+/*
+* Redirections in frames, images and scripts. A rule cannot decode the target, but it can replace one
+* escaped character, and the browser asks again after each rule. So the request walks through the
+* target from left to right, with this mark in front of the part that is still escaped:
+*
+*   https://www.google.com/url?q=https%3A%2F%2Fb.example%2Fc%2Fd   the redirection
+*   https://b.example/~clearurls~c%2Fd                             getEmbeddedRedirections
+*   https://b.example/c/~clearurls~d                               getDecodingRules
+*   https://b.example/c/d
+*
+* All of it happens before a request is sent. Each character is decoded only once.
+*/
+const DECODE_MARK = "~clearurls~";
+const DECODE_HASH = "~clearurls-hash~";
+
+// Escaped characters that have a meaning in a URL. The others stay escaped, as the browser would do.
+const DECODED_CHARACTERS = "/:?=&%+,;@$";
+
+// The browser stops the request of a frame after 20 steps, others go on.
+const MAX_ESCAPED_IN_FRAMES = 16;
+
+function getDecodingRules() {
+    const start = `^(.*?)${DECODE_MARK}([^%]*)`;
+    const rule = (regexFilter, regexSubstitution, priority = DNR_PRIORITY.decode) => ({regexFilter, regexSubstitution, priority});
+
+    return [
+        ...[...DECODED_CHARACTERS].map(char =>
+            rule(`${start}${encodeURIComponent(char)}(.*)$`, `\\1\\2${char}${DECODE_MARK}\\3`)),
+        // Nothing behind a real "#" is part of the request, so it comes at the end.
+        rule(`${start}%23(.*)$`, `\\1\\2${DECODE_HASH}${DECODE_MARK}\\3`),
+        rule(`^(.*?)${DECODE_HASH}(.*?)${DECODE_MARK}([^%]*)$`, "\\1#\\2\\3"),
+        rule(`${start}%(.*)$`, `\\1\\2%${DECODE_MARK}\\3`, DNR_PRIORITY.decodeRest),
+        rule(`${start}$`, "\\1\\2", DNR_PRIORITY.decodeRest)
+    ];
+}
+
+/**
+ * Rules for redirections whose target is the end of the expression.
+ *
+ * @param {String[]} sources    expressions for whole URLs, the target in brackets
+ * @param isSupported           asks the browser if it can use an expression
+ */
+async function getEmbeddedRedirections(sources, isSupported) {
+    const target = "(https?)(?::|%3A)(?:/|%2F)(?:/|%2F)([a-z0-9.-]+)(?:(?:/|%2F)([^&#]*))?(?:[&#].*)?$";
+    const regexSubstitution = `\\1://\\2/${DECODE_MARK}\\3`;
+    const others = [];
+    const hosts = new Map(); // names -> hosts with a redirection at any path
+
+    for (const source of sources) {
+        // The target can be "[^&]*", "https?[^&]+", "https?(?::|%3A)[^&#]+" and the like.
+        const [, before] = /^(\^https\?:.+)\((?:https\?(?:\(\?:.*\)(?:\{2\})?)?(?:%3A%2F%2F)?)?\[\^&#?\][*+]\)$/i.exec(source) || [];
+        if (!before) continue;
+
+        const [, host, name] = /^(.+?)(?:\\\/)?\.\*\??((?:\w+|\(\?:[\w|]+\))=)$/.exec(withoutCaptures(before)) || [];
+        const condition = host && getSimpleCondition(host);
+        if (condition?.requestDomains) hosts.set(name, [...(hosts.get(name) || []), ...condition.requestDomains]);
+        else others.push(withoutCaptures(before));
     }
 
-    const half = Math.ceil(names.length / 2);
-    return (await packNames(base, names.slice(0, half), isSupported))
-        .concat(await packNames(base, names.slice(half), isSupported));
+    const tooLong = [];
+    const joined = await joinPatterns(others, target, isSupported, tooLong);
+    const separate = [];
+    for (const pattern of tooLong) {
+        // Take the host out of the expression.
+        const [, host, path] = /^(?:\(\?:\[[^\]]+\]\*\\\.\)\?)?(.+?\\\.[a-z]+)(\\\/.*)$/.exec(pattern) || [];
+        const requestDomains = host && listMatches(parseRegExp(host));
+        const regexFilter = `^[^/]*//[^/]*${path}${target}`;
+        if (requestDomains && await isSupported(regexFilter)) separate.push({regexFilter, regexSubstitution, requestDomains});
+        else console.warn("[ClearURLs]: No network rule possible for", pattern);
+    }
+
+    return [
+        ...joined.map(regexFilter => ({regexFilter, regexSubstitution})),
+        ...separate,
+        ...[...hosts].map(([name, requestDomains]) =>
+            ({regexFilter: `^[^#]*?${name}${target}`, regexSubstitution, requestDomains}))
+    ];
+}
+
+/**
+ * Return a condition for a URL pattern that needs no regular expression, because the browser allows
+ * only 1000 of them, or null: "||example.com/path" for a host and the beginning of a path.
+ */
+function getSimpleCondition(pattern) {
+    const parts = /^\^https\?:\\\/\\\/(\(\?:\[a-z0-9-\]\+\\\.\)\*\?)?((?:[a-z0-9-]|\\\.)+)((?:\\\/(?:[\w-]|\\\.)*)*)$/i.exec(pattern);
+    if (!parts) return null;
+
+    const [, subdomains, host, path] = parts.map(part => part?.replace(/\\/g, ""));
+    // "||" includes subdomains. For a host such as login.example.com that makes no difference.
+    if (!subdomains && host.split(".").length < 3) return null;
+    if (!host.includes(".") || host.endsWith(".")) return null;
+    return path ? {urlFilter: "||" + host + path, isUrlFilterCaseSensitive: false} : {requestDomains: [host]};
 }
 
 /**
@@ -325,10 +523,10 @@ function getQueryBase(pattern) {
 
     if (base.endsWith("\\?")) {
         const path = base.slice(0, -2);
-        return path.includes("\\?") || !pattern.startsWith("^") ? null : path;
+        return path.includes("\\?") || !/^(?:\^|https\?:)/.test(pattern) ? null : path;
     }
     // "[^?" and "(?" are no question marks in the URL.
-    if (base.includes("\\?") || !pattern.startsWith("^")) return null;
+    if (base.includes("\\?") || !/^(?:\^|https\?:)/.test(pattern)) return null;
     return base + "[^?#]*";
 }
 
@@ -369,6 +567,13 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
         if (methods.length) condition.requestMethods = methods.map(method => method.toLowerCase());
         rules.push({id: rules.length + 1, priority, condition, action});
         return true;
+    }
+
+    // For actions that do not need the parts of the URL.
+    async function addSimple(priority, pattern, action, resourceTypes = cleanedTypes) {
+        const condition = getSimpleCondition(pattern);
+        if (condition === null) return add(priority, pattern, action, resourceTypes);
+        if (resourceTypes.length) rules.push({id: rules.length + 1, priority, condition: {...condition, resourceTypes}, action});
     }
 
     const allow = {type: "allow"};
@@ -453,55 +658,64 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
 
     // Redirections. The target is escaped, and the browser cannot unescape it in a rule.
     if (types.includes("main_frame")) {
-        const page = getURL("html/redirect.html") + "?u=\\0";
+        const page = substitute(getURL("html/redirect.html") + "?u=\\0");
+        const starts = [];
+        const addPage = async (regex, methods) => {
+            if (!(await isSupported(regex + ".*"))) return false;
+            if (/^\^https\?:/.test(regex) && !methods.length) starts.push(regex);
+            else await add(DNR_PRIORITY.redirect, regex + ".*", page, ["main_frame"], methods);
+            return true;
+        };
+
         for (const info of infos) {
-            const anywhere = (info.pattern.startsWith("^") || info.isGlobal ? "" : "^.*") + withoutCaptures(info.pattern) + ".*";
+            const pattern = withoutCaptures(info.pattern);
             let useAnywhere = false;
 
             for (const expression of info.provider.getRedirectionExpressions()) {
                 const source = withoutCaptures(expression.source);
                 let regex = null;
-                if (source.startsWith("^")) regex = source + ".*";
-                else if (source.startsWith(".*") && !info.isGlobal && info.pattern.startsWith("^")) {
-                    regex = withoutCaptures(info.pattern) + source + ".*";
-                }
+                if (source.startsWith("^")) regex = source;
+                else if (source.startsWith(".*") && !info.isGlobal && info.pattern.startsWith("^")) regex = pattern + source;
 
-                if (regex === null || !(await add(DNR_PRIORITY.redirect, regex, substitute(page), ["main_frame"], info.methods))) {
-                    useAnywhere = true;
-                }
+                if (regex === null || !(await addPage(regex, info.methods))) useAnywhere = true;
             }
             // The page looks at the URL itself and goes on if there is no target.
             if (useAnywhere && !info.isGlobal) {
-                await add(DNR_PRIORITY.redirect, anywhere, substitute(page), ["main_frame"], info.methods);
+                await addPage((info.pattern.startsWith("^") ? "" : "^.*") + pattern, info.methods);
             }
+        }
+        for (const regex of await joinPatterns(starts, ".*", isSupported)) {
+            await add(DNR_PRIORITY.redirect, regex, page, ["main_frame"]);
         }
     }
 
     await add(DNR_PRIORITY.signed, SIGNED_URL, allow);
 
     // Domain blocking
-    for (const info of infos.filter(info => info.provider.isCaneling())) {
-        const pattern = withoutCaptures(info.pattern);
+    const blocked = infos.filter(info => info.provider.isCaneling());
+    if (options.domainBlocking) {
+        const page = substitute(getURL("html/siteBlockedAlert.html") + "?source=\\0");
+        const pageTypes = types.filter(type => type === "main_frame");
+        const patterns = blocked.map(info => withoutCaptures(info.pattern));
+        const exceptions = blocked.flatMap(info => info.provider.getExceptions());
 
-        if (options.domainBlocking) {
-            for (const exception of info.provider.getExceptions()) {
-                await add(DNR_PRIORITY.blockSkip, exception, allow, types);
-            }
-            await add(DNR_PRIORITY.block, pattern + ".*",
-                substitute(getURL("html/siteBlockedAlert.html") + "?source=\\0"), types.filter(type => type === "main_frame"));
-            await add(DNR_PRIORITY.block, pattern, {type: "block"}, subTypes);
+        for (const exception of exceptions) await addSimple(DNR_PRIORITY.blockSkip, exception, allow, types);
+        for (const regex of await joinPatterns(patterns, ".*", isSupported)) {
+            await add(DNR_PRIORITY.block, regex, page, pageTypes);
+            await add(DNR_PRIORITY.block, regex, {type: "block"}, subTypes);
+        }
 
-
-            // The same once more for signed URLs, above the layer that leaves them alone.
-            for (const exception of info.provider.getExceptions()) {
-                await add(DNR_PRIORITY.signedBlockSkip, asSigned(exception), allow, types);
-            }
-            await add(DNR_PRIORITY.signedBlock, asSigned(info.pattern) + ".*",
-                substitute(getURL("html/siteBlockedAlert.html") + "?source=\\0"), types.filter(type => type === "main_frame"));
-            await add(DNR_PRIORITY.signedBlock, asSigned(info.pattern), {type: "block"}, subTypes);
-        } else {
-            // Without domain blocking all fields are removed.
-            await add(DNR_PRIORITY.block, pattern + "[^?#]*\\?", {
+        // The same once more for signed URLs, above the layer that leaves them alone.
+        for (const exception of exceptions) await add(DNR_PRIORITY.signedBlockSkip, asSigned(exception), allow, types);
+        const bases = patterns.map(pattern => "^" + (getQueryBase(pattern) ?? pattern.slice(1)));
+        for (const regex of await joinPatterns(bases, SIGNED_QUERY + ".*", isSupported)) {
+            await add(DNR_PRIORITY.signedBlock, regex, page, pageTypes);
+            await add(DNR_PRIORITY.signedBlock, regex, {type: "block"}, subTypes);
+        }
+    } else {
+        // Without domain blocking all fields are removed.
+        for (const info of blocked) {
+            await add(DNR_PRIORITY.block, withoutCaptures(info.pattern) + "[^?#]*\\?", {
                 type: "redirect", redirect: {transform: {query: ""}}
             });
         }
@@ -528,14 +742,12 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
                 .filter(site => site.all.length && samples.every(sample => site.provider.matchURL(sample)))
                 .flatMap(site => site.all.map(asRawName));
 
-            await add(DNR_PRIORITY.globalSkip, exception, allow);
+            await addSimple(DNR_PRIORITY.globalSkip, exception, allow);
             if (own.length) {
                 await addPacked(DNR_PRIORITY.globalSkipOwn, await packNames(base, [...new Set(own)], isSupported));
             }
         }
     }
-
-    await add(DNR_PRIORITY.valueless, "^[^?#]*\\?(?:[^#]*&)?[^&=#]*(?:[&#].*)?$", allow);
 
     // Zones: the area of each site and of each exception from it.
     const zones = [];
@@ -551,31 +763,65 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
         zone.expression = new RegExp(zone.pattern, "i");
     }
 
+    let hasPlain = false;
     for (const zone of zones) {
         const covers = test => zone.samples.length > 0 && zone.samples.every(test);
         const depth = zones.filter(other => other.pattern !== zone.pattern &&
             covers(sample => other.expression.test(sample))).length;
-        const priority = DNR_PRIORITY.zone + Math.min(depth, 80) * 10;
-        const active = sites.filter(site => site === zone.site ? !zone.isException
-            : covers(sample => site.provider.matchURL(sample)));
+        const priority = DNR_PRIORITY.zone + Math.min(depth, 80) * ZONE_STEP;
+        // The rules of a zone around this one are used as well. Only an exception stops them, so it
+        // brings the names of all other sites that it belongs to.
+        const active = !zone.isException ? [zone.site]
+            : sites.filter(site => site !== zone.site && covers(sample => site.provider.matchURL(sample)));
 
-        const listed = [...new Set(active.flatMap(site => [...site.listed]))];
-        const patterns = [...new Set(active.flatMap(site => site.patterns))];
+        const names = [...new Set(active.flatMap(site => site.all))].map(asRawName);
         const methods = zone.isException ? [] : zone.site.methods;
+        const hosts = getPatternHosts(zone.pattern);
+        const base = hosts ? "[^?#]*" : getQueryBase(zone.pattern);
+        const from = rules.length;
 
-        await add(priority, zone.pattern, listed.length ? removeParams(listed) : allow, cleanedTypes, methods);
-
-        const base = getQueryBase(zone.pattern);
         if (base !== null) {
-            await addPacked(priority + 5, await packNames(base, patterns, isSupported), methods);
+            await addPacked(priority + ZONE_NAMES, await packNames(base, names, isSupported), methods);
+        } else if (!zone.isException) {
+            const listed = [...zone.site.listed];
+            if (listed.length) {
+                hasPlain = true;
+                await add(DNR_PRIORITY.plain + Math.min(depth, 80) * ZONE_STEP, zone.pattern, removeParams(listed), cleanedTypes, methods);
+            }
         }
+        if (zone.isException) await addSimple(priority, zone.pattern, allow);
+        if (hosts) for (const rule of rules.slice(from)) rule.condition.requestDomains = hosts;
+
         for (const raw of new Set(active.flatMap(site => site.raw))) {
             const end = raw.endsWith("$") ? "()$" : "(.*)$";
             const hasExceptions = active.some(site => site.provider.getExceptions().length);
-            await add(hasExceptions ? priority + 6 : DNR_PRIORITY.raw, `^(${withoutCaptures(zone.pattern).replace(/^\^/, "")}.*)${withoutCaptures(raw).replace(/\$$/, "")}${end}`,
+            await add(hasExceptions ? priority + ZONE_RAW : DNR_PRIORITY.raw, `^(${withoutCaptures(zone.pattern).replace(/^\^/, "")}.*)${withoutCaptures(raw).replace(/\$$/, "")}${end}`,
                 substitute("\\1\\2"), cleanedTypes, methods);
         }
     }
+
+    const embeddedTypes = cleanedTypes.filter(type => type !== "main_frame");
+    if (embeddedTypes.length) {
+        // Redirections of a blocked domain have to be above the blocking.
+        for (const isBlocked of [false, true]) {
+            const sources = infos.filter(info => !info.isGlobal && !info.methods.length && info.provider.isCaneling() === isBlocked)
+                .flatMap(({pattern, provider}) => provider.getRedirectionExpressions()
+                    .map(({source}) => source.startsWith(".*") ? pattern + source : source));
+
+            for (const {regexFilter, regexSubstitution, requestDomains} of await getEmbeddedRedirections(sources, isSupported)) {
+                const isAdded = await add(isBlocked ? DNR_PRIORITY.redirect : DNR_PRIORITY.embedded, regexFilter,
+                    substitute(regexSubstitution), embeddedTypes);
+                if (isAdded && requestDomains) rules.at(-1).condition.requestDomains = requestDomains;
+            }
+        }
+        await add(DNR_PRIORITY.embeddedSkip, `(?:%[^%]*){${MAX_ESCAPED_IN_FRAMES + 1}}`, allow,
+            embeddedTypes.filter(type => type === "sub_frame"));
+        for (const {regexFilter, regexSubstitution, priority} of getDecodingRules()) {
+            await add(priority, regexFilter, substitute(regexSubstitution), embeddedTypes);
+        }
+    }
+
+    if (hasPlain) await add(DNR_PRIORITY.plainSkip, "^[^?#]*\\?(?:[^#]*&)?[^&=#]*(?:[&#].*)?$", allow);
 
     return rules;
 }
@@ -586,6 +832,8 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
  */
 function getSamplesOrNone(pattern) {
     try {
+        // A point without a backslash is meant as a point, such as in "twitter.com".
+        pattern = pattern.replace(/([a-z0-9])\.(?=[a-z])/g, "$1\\.");
         const expression = new RegExp(pattern, "i");
         return getSamples(pattern).map(sample =>
             /^https?:\/\/[^/?#]+$/.test(sample) && expression.test(sample + "/") ? sample + "/" : sample);

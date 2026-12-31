@@ -41,6 +41,8 @@ function observeRequest(request) {
 }
 
 function countRequest(request) {
+    if (request.url.includes(DECODE_MARK)) return; // on the way to the target of a redirection
+
     const finalUrl = observedRequests.get(request.requestId);
     if (finalUrl !== undefined) {
         if (finalUrl === request.url || finalUrl === getFinalUrl(request)) return;
@@ -48,7 +50,31 @@ function countRequest(request) {
         observedRequests.delete(observedRequests.keys().next().value);
     }
 
+    const target = request.type === "main_frame" ? null : countEmbeddedRedirection(request);
+    if (target !== null) return countRequest({...request, url: target});
+
     observedRequests.set(request.requestId, getFinalUrl(request, true));
+}
+
+/**
+ * A redirection in a frame, an image or a script. The browser does not report the target as a request
+ * of its own.
+ *
+ * @return {String|null}    the target, or null if this is not a redirection
+ */
+function countEmbeddedRedirection(request) {
+    if (!storage.globalStatus) return null;
+
+    for (const provider of providers) {
+        if (!provider.matchMethod(request) || !provider.matchURL(request.url)) continue;
+        const target = provider.getRedirection(request.url);
+        if (!/^https?:\/\//.test(target ?? "") || target === request.url) continue;
+
+        increaseTotalCounter(countFields(request.url));
+        removeFieldsFormURL(provider, request.url, false, request);
+        return new URL(target).href;
+    }
+    return null;
 }
 
 function getFinalUrl(request, count = false) {
@@ -74,6 +100,30 @@ browser.webRequest.onBeforeRequest.addListener(request => {
         return observeRequest(request);
     }).catch(handleError);
 }, {urls: ["<all_urls>"]});
+
+/**
+ * The ETag filter for the log. The rule of the browser removes the header, but this event still
+ * shows it. Reading the headers of every response takes time, so this listens only if both the
+ * filter and the log are on.
+ */
+const ETAG_LOG_SETTINGS = ["globalStatus", "eTagFiltering", "loggingStatus"];
+
+async function logETag(response) {
+    if (!response.responseHeaders?.some(({name}) => name.toLowerCase() === "etag")) return;
+    // Nothing is removed there, see rule_compiler.js.
+    if (storage.localHostsSkipping && checkLocalURL(new URL(response.url))) return;
+    if (await isPartOfDisabledSite(response)) return;
+
+    pushToLog(response.url, response.url, translate("eTag_filtering_log"));
+}
+
+function updateETagLog() {
+    const event = browser.webRequest.onHeadersReceived;
+    const isNeeded = ETAG_LOG_SETTINGS.every(key => storage[key]);
+
+    if (isNeeded && !event.hasListener(logETag)) event.addListener(logETag, {urls: ["<all_urls>"]}, ["responseHeaders"]);
+    if (!isNeeded && event.hasListener(logETag)) event.removeListener(logETag);
+}
 
 /**
  * Called by html/redirect.html.

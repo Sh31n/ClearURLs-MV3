@@ -318,3 +318,58 @@ test('report: what was removed, by which rule, and what is left', async () => {
     assert.equal(explain(url).cleaned, context.pureCleaning(url, true));
   }
 });
+
+test('network rules: names of a site are split into rules without changing the rest of a URL', async () => {
+  const { context } = createContext();
+  // Expressions of the browser and of this test mean the same. A small limit forces all ways to split.
+  const apply = (rules, url) => {
+    for (let i = 0; i < 50; i++) {
+      const rule = rules.find(rule => new RegExp(rule.regexFilter, 'i').test(url));
+      if (!rule) return url;
+      const groups = new RegExp(rule.regexFilter, 'i').exec(url);
+      url = rule.regexSubstitution.replace(/\\(\d)/g, (_, n) => groups[n] ?? '');
+    }
+    throw new Error('endless: ' + url);
+  };
+  for (const limit of [105, 130, 220, 2000]) {
+    const rules = await context.packNames('https?:\\/\\/(?:[a-z0-9-]+\\.)*?a(?:\\.[a-z]{2,}){1,}[^?#]*',
+      ['ref', 'x(?:one|two|three|four)', 'long_name_[a-z]*', 'src', 'b\\.c'], async regex => regex.length <= limit);
+    assert.ok(rules.every(rule => rule.regexFilter.length <= limit));
+    for (const [query, expected] of [
+      ['?ref=1', ''], ['?ref', ''], ['?page&REF=1', '?page'], ['?ref=1&page', '?page'], ['?a=1&ref=2&xone=3&src&b=?ref=1&xtwo=1', '?a=1&b=?ref=1'],
+      ['?a=1&&ref=2&', '?a=1&&'], ['?ref=1#ref=2', '#ref=2'], ['?a=1&long_name_q=2#x', '?a=1#x'], ['?refs=1&aref=2&bxc=3', '?refs=1&aref=2&bxc=3'],
+      ['?b.c=1&xfour=2&xthree=3&a', '?a'], ['?a=b&c=/x?ref=1', '?a=b&c=/x?ref=1'], ['/ref=1', '/ref=1'],
+    ]) assert.equal(apply(rules, 'https://www.a.co.uk/p' + query), 'https://www.a.co.uk/p' + expected, `limit ${limit}: ${query}`);
+    assert.equal(apply(rules, 'https://ba.com/?ref=1'), 'https://ba.com/?ref=1');
+  }
+});
+
+test('network rules: conditions without a regular expression', () => {
+  const { context } = createContext();
+  const simple = pattern => plain(context.getSimpleCondition(pattern));
+  assert.deepEqual(simple('^https?:\\/\\/(?:[a-z0-9-]+\\.)*?github\\.com'), { requestDomains: ['github.com'] });
+  assert.deepEqual(simple('^https?:\\/\\/api\\.taiga\\.io'), { requestDomains: ['api.taiga.io'] });
+  assert.deepEqual(simple('^https?:\\/\\/(?:[a-z0-9-]+\\.)*?matrix\\.org\\/_matrix\\/'), { urlFilter: '||matrix.org/_matrix/', isUrlFilterCaseSensitive: false });
+  for (const pattern of ['^https?:\\/\\/x\\.com\\/i', '^https?:\\/\\/(?:[a-z0-9-]+\\.)*?a(?:\\.[a-z]{2,}){1,}', '^https?:\\/\\/a\\.b\\.com\\/x.*', '.*', '^wss?:\\/\\/a\\.b\\.com', '^https?:\\/\\/a\\.b\\.com\\/x\\?']) {
+    assert.equal(simple(pattern), null, pattern);
+  }
+  const hosts = pattern => plain(context.getPatternHosts(pattern));
+  assert.deepEqual(hosts('^https?:\\/\\/(?:[a-z0-9-]+\\.)*?(youtube\\.com|youtu\\.be)'), ['youtube.com', 'youtu.be']);
+  assert.deepEqual(hosts('^https?:\\/\\/(?:[a-z0-9-]+\\.)*?twitter.com\\/'), ['twitter.com']);
+  for (const pattern of ['^https?:\\/\\/vk\\.com', '^https?:\\/\\/(?:[a-z0-9-]+\\.)*?a\\.com\\/b', '^https?:\\/\\/(?:[a-z0-9-]+\\.)*?google(?:\\.[a-z]{2,}){1,}']) assert.equal(hosts(pattern), null, pattern);
+});
+
+test('a frame can only report an address of its own origin', async () => {
+  const { context, scripts } = createContext();
+  await context.handleFrameAddress('https://b.example/', { url: 'https://b.example/x', tab: { id: 1 }, frameId: 2 });
+  vm.runInContext(`storage.ClearURLsData = {providers: {globalRules: {urlPattern: ".*", rules: ["utm_source"]}}}; start();`, context);
+  const sender = { url: 'https://b.example/x', tab: { id: 1, url: 'https://a.example/' }, frameId: 2 };
+  for (const [url, from] of [['https://c.example/?utm_source=1', sender], [7, sender], ['x', sender], [undefined, sender],
+    ['https://b.example/?utm_source=1', { ...sender, frameId: 0 }], ['https://b.example/?utm_source=1', { ...sender, tab: undefined }]]) {
+    await context.handleFrameAddress(url, from);
+  }
+  assert.equal(scripts.length, 0);
+  await context.handleFrameAddress('https://b.example/y?utm_source=1', sender);
+  assert.deepEqual(plain(scripts[0].args), ['https://b.example/y?utm_source=1', 'https://b.example/y']);
+  assert.deepEqual(plain(scripts[0].target), { tabId: 1, frameIds: [2] });
+});

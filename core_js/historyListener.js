@@ -132,6 +132,20 @@ browser.webRequest.onCompleted.addListener(async details => {
     if (storage.types.includes("sub_frame") && !(await isPartOfDisabledSite(details))) historyCleaner(details);
 }, {urls: ["<all_urls>"], types: ["sub_frame"]});
 
+/**
+ * A script has changed the address of a frame without a request. Called by content/frame_address.js.
+ *
+ * @param {String} url          the new address
+ * @param {Object} sender       runtime.MessageSender. Its URL is still that of the last request
+ */
+async function handleFrameAddress(url, {url: loadedURL, tab, frameId}) {
+    if (!tab || !frameId || !storage.historyListenerEnabled) return;
+    if (typeof url !== "string" || !URL.canParse(url) || new URL(url).origin !== new URL(loadedURL).origin) return;
+    if (await isPartOfDisabledSite({type: "sub_frame", url, tabId: tab.id})) return;
+
+    historyCleaner({url, tabId: tab.id, frameId});
+}
+
 browser.tabs.onRemoved.addListener(tabId => {
     lastAddresses.delete(tabId);
     loadedAddresses.delete(tabId);

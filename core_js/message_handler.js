@@ -70,7 +70,8 @@ const messageFunctions = {
         if (key === "contextMenuEnabled") await updateContextMenu();
         if (key === "globalStatus") changeIcon();
         if (key === "ClearURLsData" || key === "ownRules") start();
-        if (COPY_SETTINGS.includes(key)) await updateCopyScripts();
+        if (ETAG_LOG_SETTINGS.includes(key)) updateETagLog();
+        if (CONTENT_SCRIPT_SETTINGS.includes(key)) await updateContentScripts();
         if (NETWORK_SETTINGS.includes(key) || key === "ClearURLsData") await updateNetworkRules();
     },
 
@@ -88,7 +89,7 @@ const messageFunctions = {
         changeIcon();
         setBadgedStatus();
         await updateContextMenu();
-        await updateCopyScripts();
+        await updateContentScripts();
         await updateNetworkRules();
         await checkForNewRules();
     }
@@ -98,7 +99,8 @@ let messageQueue = ready;
 
 /**
  * The pages of the add-on can call everything above, and are answered in the order in which their
- * messages arrive. A script in a web page can only have addresses cleaned.
+ * messages arrive. A script in a web page can only have addresses cleaned, and say that the address
+ * of its own frame has changed.
  *
  * @param  request      The message itself. This is a JSON-ifiable object.
  * @param  sender       A runtime.MessageSender object representing the sender of the message.
@@ -108,6 +110,10 @@ function handleMessage(request, sender, sendResponse) {
     if (sender.id !== browser.runtime.id) return;
 
     if (sender.origin !== new URL(browser.runtime.getURL("")).origin) {
+        if (request.function === "frameAddressChanged") {
+            ready.then(() => handleFrameAddress(request.params?.[0], sender)).catch(handleError);
+            return;
+        }
         if (request.function !== "cleanCopiedURLs") return;
         ready.then(() => sendResponse({response: cleanCopiedURLs(request.params?.[0], sender.tab?.url)}))
             .catch(() => sendResponse({}));
