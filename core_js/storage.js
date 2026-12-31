@@ -253,6 +253,7 @@ function initSettings() {
     storage.hashURL = "https://rules2.clearurls.xyz/rules.minify.hash";
     storage.ruleURL = "https://rules2.clearurls.xyz/data.minify.json";
     storage.contextMenuEnabled = true;
+    storage.cleanCopying = true;
     storage.historyListenerEnabled = true;
     storage.localHostsSkipping = true;
     storage.referralMarketing = true;
@@ -362,6 +363,7 @@ async function handleStartup() {
     changeIcon();
     setBadgedStatus();
     await updateContextMenu();
+    await updateCopyScripts();
     await updateNetworkRules();
     await checkForNewRules();
 }

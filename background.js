@@ -32,6 +32,7 @@ importScripts(
     "clearurls.js",
     "core_js/pureCleaning.js",
     "core_js/context_menu.js",
+    "core_js/copy_cleaner.js",
     "core_js/historyListener.js",
     "core_js/extra_rules.js",
     "core_js/disabled_sites.js",

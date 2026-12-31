@@ -394,5 +394,11 @@
     },
     "statistics_paused": {
         "message": "paused, $1"
+    },
+    "clean_copying": {
+        "message": "Clean addresses when copying: \"Copy link address\" in the menu of the browser, and share buttons of large sites"
+    },
+    "clean_copying_title": {
+        "message": "Takes effect on a page when it is loaded again"
     }
 }

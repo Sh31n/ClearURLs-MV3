@@ -55,6 +55,7 @@ const messageFunctions = {
         if (key === "contextMenuEnabled") await updateContextMenu();
         if (key === "globalStatus") changeIcon();
         if (key === "ClearURLsData") start();
+        if (COPY_SETTINGS.includes(key)) await updateCopyScripts();
         if (NETWORK_SETTINGS.includes(key) || key === "ClearURLsData") await updateNetworkRules();
     },
 
@@ -72,6 +73,7 @@ const messageFunctions = {
         changeIcon();
         setBadgedStatus();
         await updateContextMenu();
+        await updateCopyScripts();
         await updateNetworkRules();
         await checkForNewRules();
     }
@@ -80,8 +82,8 @@ const messageFunctions = {
 let messageQueue = ready;
 
 /**
- * Only the pages of the add-on can send messages here.
- * They are answered in the order in which they arrive.
+ * The pages of the add-on can call everything above, and are answered in the order in which their
+ * messages arrive. A script in a web page can only have addresses cleaned.
  *
  * @param  request      The message itself. This is a JSON-ifiable object.
  * @param  sender       A runtime.MessageSender object representing the sender of the message.
@@ -89,6 +91,13 @@ let messageQueue = ready;
  */
 function handleMessage(request, sender, sendResponse) {
     if (sender.id !== browser.runtime.id) return;
+
+    if (sender.origin !== new URL(browser.runtime.getURL("")).origin) {
+        if (request.function !== "cleanCopiedURLs") return;
+        ready.then(() => sendResponse({response: cleanCopiedURLs(request.params?.[0], sender.tab?.url)}))
+            .catch(() => sendResponse({}));
+        return true;
+    }
 
     if (request.function === "resolveRedirect" && sender.tab) {
         // Does not wait for the others, a page is loading.

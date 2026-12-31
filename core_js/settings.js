@@ -141,6 +141,7 @@ function getData() {
 
     loadData("contextMenuEnabled")
         .then(() => loadData("historyListenerEnabled"))
+        .then(() => loadData("cleanCopying"))
         .then(() => loadData("localHostsSkipping"))
         .then(() => loadData("referralMarketing"))
         .then(() => loadData("domainBlocking"))
@@ -150,6 +151,7 @@ function getData() {
             changeSwitchButton("localHostsSkipping", "localHostsSkipping");
             changeSwitchButton("historyListenerEnabled", "historyListenerEnabled");
             changeSwitchButton("contextMenuEnabled", "contextMenuEnabled");
+            changeSwitchButton("cleanCopying", "cleanCopying");
             changeSwitchButton("referralMarketing", "referralMarketing");
             changeSwitchButton("domainBlocking", "domainBlocking");
             changeSwitchButton("pingBlocking", "pingBlocking");
@@ -255,6 +257,7 @@ function setText() {
     document.getElementById('save_settings_btn').setAttribute('title', translate('settings_html_save_button_title'));
     injectText("context_menu_enabled", "context_menu_enabled");
     document.getElementById('history_listener_enabled').innerHTML = translate('history_listener_enabled');
+    injectText("clean_copying", "clean_copying");
     injectText("local_hosts_skipping", "local_hosts_skipping");
     document.getElementById('export_settings_btn_text').textContent = translate('setting_html_export_button');
     document.getElementById('export_settings_btn').setAttribute('title', translate('setting_html_export_button_title'));

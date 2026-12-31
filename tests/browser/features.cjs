@@ -684,6 +684,161 @@ const groups = {
       await settings.close();
     });
   },
+
+  async copying(b) {
+    const id = await b.run(() => chrome.runtime.id);
+    const page = await b.context.newPage();
+    await b.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const open = async url => { await page.goto(url); await page.waitForLoadState('load'); await sleep(150); };
+    // What the browser finds in the link when it makes its menu, and what is there afterwards.
+    const rightClick = async (html, { selector = 'a', before = '' } = {}) => {
+      await page.evaluate(([html, before]) => {
+        document.body.innerHTML = html;
+        if (before) new Function(before)();
+        window.seen = null;
+        window.addEventListener('contextmenu', event => { window.seen = event.composedPath().find(n => n.href)?.href; }, { once: true });
+      }, [html, before]);
+      await page.mouse.move(0, 0);
+      await page.hover(selector);
+      await sleep(400);
+      await page.click(selector, { button: 'right', delay: 60 });
+      await sleep(50);
+      return page.evaluate(selector => [window.seen, document.querySelector(selector).getAttribute('href')], selector);
+    };
+    const dirty = 'https://b.example/x?mtm_zz=1&a=1';
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+
+    await check('link: the menu of the browser gets the clean address, the page keeps its link', async () => {
+      await open('https://a.example/');
+      assert.deepEqual(await rightClick(`<a href="${dirty}">link</a>`), ['https://b.example/x?a=1', dirty]);
+      assert.deepEqual(await rightClick('<a href="/rel?mtm_zz=1">link</a>'), ['https://a.example/rel', '/rel?mtm_zz=1']);
+      assert.deepEqual(await rightClick('<a href="https://www.google.com/url?q=https%3A%2F%2Fb.example%2F%3Fmtm_zz%3D1"><b>link</b></a>', { selector: 'a b' }).then(r => r[0]), 'https://b.example/');
+      assert.deepEqual(await rightClick('<a href="/plain">link</a>'), ['https://a.example/plain', '/plain']);
+      assert.deepEqual(await rightClick('<a href="mailto:a@b.example?subject=1">link</a>'), ['mailto:a@b.example?subject=1', 'mailto:a@b.example?subject=1']);
+    });
+    await check('link: signed URLs, logins and searches stay as they are', async () => {
+      for (const url of ['https://s3.example/f?X-Amz-Signature=abc&utm_source=1', 'https://www.google.com/search?q=a+b',
+        'https://accounts.google.com/o/oauth2/v2/auth?client_id=1&redirect_uri=https%3A%2F%2Fb.example%2Fcb&response_type=code&scope=openid&state=xyz']) {
+        assert.deepEqual(await rightClick(`<a href="${url.replaceAll('&', '&amp;')}">link</a>`), [url, url]);
+      }
+    });
+    await check('link: a site that changes its link when it is pressed, and one that stops the event', async () => {
+      const before = "document.querySelector('a').addEventListener('mousedown', e => { e.currentTarget.href = 'https://l.facebook.com/l.php?u=https%3A%2F%2Fb.example%2F%3Fa%3D1&h=x'; });";
+      assert.equal((await rightClick('<a href="https://b.example/?a=1">link</a>', { before }))[0], 'https://b.example/?a=1');
+      await page.evaluate(() => { document.body.innerHTML = '<a href="https://b.example/?mtm_zz=1">link</a>'; document.querySelector('a').addEventListener('contextmenu', e => { window.seen = e.currentTarget.href; e.stopPropagation(); }); });
+      await page.mouse.move(0, 0); await page.hover('a'); await sleep(300); await page.click('a', { button: 'right' });
+      assert.equal(await page.evaluate(() => window.seen), 'https://b.example/');
+    });
+    await check('link: in a shadow tree and in a frame', async () => {
+      await page.evaluate(() => {
+        document.body.innerHTML = '<div id="host"></div>';
+        document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML = '<a href="https://b.example/?mtm_zz=1">link</a>';
+        window.addEventListener('contextmenu', event => { window.seen = event.composedPath().find(n => n.href).href; }, { once: true });
+      });
+      await page.hover('#host a'); await sleep(300); await page.click('#host a', { button: 'right' });
+      assert.equal(await page.evaluate(() => window.seen), 'https://b.example/');
+      await page.evaluate(() => { document.body.innerHTML = '<iframe src="https://frame.example/f"></iframe>'; });
+      await sleep(800);
+      const frame = page.frames().find(f => f.url().startsWith('https://frame.example/'));
+      await frame.evaluate(() => { document.body.innerHTML = '<a href="https://b.example/?mtm_zz=1">link</a>'; window.addEventListener('contextmenu', () => { window.seen = document.querySelector('a').href; }); });
+      await frame.hover('a'); await sleep(300); await frame.click('a', { button: 'right' });
+      assert.equal(await frame.evaluate(() => window.seen), 'https://b.example/');
+    });
+    await check('link: a left click opens the link as before', async () => {
+      await open('https://a.example/');
+      await page.evaluate(() => { document.body.innerHTML = '<a href="/next?mtm_zz=1">link</a>'; document.querySelector('a').onclick = e => { e.preventDefault(); window.seen = e.currentTarget.getAttribute('href'); }; });
+      await page.click('a');
+      assert.equal(await page.evaluate(() => window.seen), '/next?mtm_zz=1');
+    });
+    const viaWriteText = text => page.evaluate(text => navigator.clipboard.writeText(text), text);
+    const viaItem = (text, html) => page.evaluate(([text, html]) => {
+      const data = { 'text/plain': new Blob([text], { type: 'text/plain' }) };
+      if (html) data['text/html'] = new Blob([html], { type: 'text/html' });
+      return navigator.clipboard.write([new ClipboardItem(data)]);
+    }, [text, html]);
+    const viaCommand = (text, inEvent) => page.evaluate(([text, inEvent]) => {
+      const area = document.createElement('textarea');
+      area.value = inEvent ? 'other' : text; document.body.append(area); area.select();
+      if (inEvent) document.addEventListener('copy', e => { e.clipboardData.setData('text/plain', text); e.preventDefault(); }, { once: true });
+      const done = document.execCommand('copy'); area.remove(); return done;
+    }, [text, inEvent]);
+    await check('share buttons: all ways to write to the clipboard', async () => {
+      await open('https://www.youtube.com/');
+      const text = 'Look: https://youtu.be/abc?si=xyz&t=10 and https://b.example/?mtm_zz=1', clean = 'Look: https://youtu.be/abc?t=10 and https://b.example/';
+      await viaWriteText(text); assert.equal(await copied(), clean);
+      await viaWriteText('nothing'); assert.equal(await copied(), 'nothing');
+      await viaItem(text); assert.equal(await copied(), clean);
+      await viaItem('https://youtu.be/abc?si=x&t=1', '<a href="https://youtu.be/abc?si=x&amp;t=1">v</a>');
+      assert.equal(await copied(), 'https://youtu.be/abc?t=1');
+      assert.match(await page.evaluate(async () => (await (await navigator.clipboard.read())[0].getType('text/html')).text()), /href="https:\/\/youtu\.be\/abc\?t=1"/);
+      assert.equal(await viaCommand(text), true); await until(copied, clean);
+      assert.equal(await viaCommand(text, true), true); await until(copied, clean);
+      await page.evaluate(() => { document.body.innerHTML = '<input value="https://youtu.be/abc?si=typed">'; });
+      await page.click('input'); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
+      await sleep(300);
+      assert.equal(await copied(), 'https://youtu.be/abc?si=typed', 'what the user copies by hand stays');
+    });
+    await check('share buttons: only on the named sites', async () => {
+      await open('https://a.example/');
+      await viaWriteText(dirty); assert.equal(await copied(), dirty);
+      for (const site of ['www.instagram.com', 'open.spotify.com', 'x.com', 'www.threads.com', 'www.linkedin.com', 'www.tumblr.com']) {
+        await open(`https://${site}/`);
+        await viaWriteText(dirty); assert.equal(await copied(), 'https://b.example/x?a=1', site);
+      }
+    });
+    await check('copying works after a stop of the service worker', async () => {
+      const cdp = await b.context.browser()?.newBrowserCDPSession() ?? await b.context.newCDPSession(page);
+      const { targetInfos } = await cdp.send('Target.getTargets');
+      const worker = targetInfos.find(t => t.type === 'service_worker' && t.url.includes(id));
+      if (worker) await cdp.send('Target.closeTarget', { targetId: worker.targetId });
+      await viaWriteText(dirty); assert.equal(await copied(), 'https://b.example/x?a=1');
+      await open('https://a.example/');
+      assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], 'https://b.example/x?a=1');
+    });
+    const scripts = () => b.ui.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).map(s => s.id).sort().join());
+    const ALL = 'copy-link,copy-share,copy-share-page';
+    await check('off: main switch, option, and site', async () => {
+      await b.send('setData', 'cleanCopying', true);
+      const isOff = async () => {
+        await sleep(5100); // an answer is used for 5 seconds
+        assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], dirty, 'page that was open');
+        await open('https://www.youtube.com/');
+        await viaWriteText(dirty); assert.equal(await copied(), dirty);
+        assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], dirty, 'new page');
+      };
+      for (const key of ['cleanCopying', 'globalStatus']) {
+        await open('https://www.youtube.com/');
+        assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], 'https://b.example/x?a=1');
+        await b.send('setData', key, false);
+        assert.equal(await scripts(), '');
+        await isOff();
+        await b.send('setData', key, true);
+        assert.equal(await scripts(), ALL);
+      }
+      await b.send('setSiteStatus', 'http://192.168.1.5/', false);
+      await b.send('setSiteStatus', 'https://youtube.com/', false);
+      assert.equal(await scripts(), ALL);
+      await isOff();
+      await open('https://a.example/');
+      assert.equal((await rightClick(`<a href="${dirty}">link</a>`))[0], 'https://b.example/x?a=1');
+      await b.send('setData', 'disabledSites', []);
+    });
+    await check('a script in a page can only have addresses cleaned', async () => {
+      const cdp = await b.context.newCDPSession(page);
+      const contexts = [];
+      cdp.on('Runtime.executionContextCreated', ({ context }) => contexts.push(context));
+      await cdp.send('Runtime.enable');
+      await sleep(200);
+      const own = contexts.find(c => c.origin.includes(id) || c.name.includes('ClearURLs'));
+      assert.ok(own, 'content script is there');
+      const ask = async message => (await cdp.send('Runtime.evaluate', { contextId: own.id, awaitPromise: true, returnByValue: true,
+        expression: `Promise.race([chrome.runtime.sendMessage(${JSON.stringify(message)}).then(r => JSON.stringify(r) ?? 'none', () => 'refused'), new Promise(r => setTimeout(r, 1000, 'no answer'))])` })).result.value;
+      assert.equal(await ask({ function: 'cleanCopiedURLs', params: [[dirty, 5]] }), '{"response":["https://b.example/x?a=1",5]}');
+      assert.notEqual((await ask({ function: 'setData', params: ['globalStatus', false] })).slice(0, 2), '{"');
+      assert.notEqual((await ask({ function: 'getData', params: ['disabledSites'] })).slice(0, 2), '{"');
+      assert.equal((await b.send('getData', 'globalStatus')).response, true);
+    });
+  },
 };
 
 (async () => {
