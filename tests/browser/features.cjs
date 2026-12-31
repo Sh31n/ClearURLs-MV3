@@ -858,6 +858,105 @@ const groups = {
       assert.equal((await b.send('getData', 'globalStatus')).response, true);
     });
   },
+
+  async ownrules(b) {
+    const id = await b.run(() => chrome.runtime.id);
+    const page = await b.context.newPage();
+    const served = async url => { b.requests.length = 0; await page.goto(url).catch(() => {}); return b.requests[b.requests.length - 1]?.url; };
+    const saved = () => storage(b, 'ownRules');
+    const open = async name => { const p = await b.context.newPage(); await p.goto(`chrome-extension://${id}/html/${name}`); return p; };
+    const shot = (p, name) => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }) : null;
+
+    await check('cleaning tool: shows what was removed and what is left, and adds rules', async () => {
+      const tool = await open('cleaningTool.html');
+      await tool.fill('#dirtyURLs', 'https://www.shop.example/p?utm_source=1&foo=2&id=3\nnot a URL\nhttps://b.example/?sig=1&foo=2\nhttps://www.google.com/url?q=https%3A%2F%2Fc.example%2F%3Ffoo%3D1');
+      await tool.click('#cleaning_tool_btn');
+      await tool.waitForSelector('.report');
+      const texts = i => tool.$$eval('.report', (list, i) => [...list[i].querySelectorAll('li code')].map(e => e.textContent), i);
+      assert.deepEqual(await texts(0), ['utm_source=1', 'foo=2', 'id=3']);
+      assert.deepEqual(await texts(1), ['sig=1', 'foo=2']);
+      assert.equal(await tool.locator('.report').nth(1).locator('button').count(), 0, 'a signed URL cannot be changed');
+      assert.deepEqual(await texts(2), ['google.com', 'foo=1']);
+      await shot(tool, 'tool-before');
+      await tool.locator('.report').first().locator('li', { hasText: 'foo=2' }).getByText('Remove on shop.example').click();
+      await until(() => tool.inputValue('#cleanURLs'), 'https://www.shop.example/p?id=3\nnot a URL\nhttps://b.example/?sig=1&foo=2\nhttps://c.example/?foo=1');
+      await until(saved, ['foo@shop.example']);
+      assert.match(await tool.locator('.report').first().textContent(), /foo=2 your own rule/);
+      await shot(tool, 'tool-after');
+      assert.equal(await served('https://m.shop.example/p?foo=1&id=2'), 'https://m.shop.example/p?id=2');
+      assert.equal(await served('https://c.example/?foo=1&id=2'), 'https://c.example/?foo=1&id=2');
+      const everywhere = tool.locator('.report').nth(2).getByText('Remove on all sites');
+      await everywhere.click();
+      await sleep(200);
+      assert.deepEqual(await saved(), ['foo@shop.example'], 'asks first');
+      await tool.locator('.report').nth(2).getByText('Sure? Click again').click();
+      await until(saved, ['foo', 'foo@shop.example']);
+      await until(() => served('https://c.example/?a&foo=1&id=2'), 'https://c.example/?a&id=2');
+      await tool.close();
+    });
+    await check('settings: add, wrong entry, remove', async () => {
+      const settings = await open('settings.html');
+      await settings.waitForSelector('#ownRules li');
+      const names = () => settings.$$eval('#ownRules li', list => list.map(li => li.lastChild.textContent));
+      await settings.fill('#ownRule', 'a b&c'); await settings.press('#ownRule', 'Enter');
+      await settings.waitForSelector('#own_rules_wrong:not([hidden])');
+      assert.deepEqual(await names(), ['foo', 'foo@shop.example']);
+      await settings.fill('#ownRule', 'bar@https://www.other.example/x'); await settings.click('#own_rules_add');
+      await until(names, ['bar@other.example', 'foo', 'foo@shop.example']);
+      assert.equal(await settings.isVisible('#own_rules_wrong'), false);
+      await shot(settings, 'settings-own');
+      await settings.click('#ownRules button[aria-label="Remove foo"]');
+      await until(names, ['bar@other.example', 'foo@shop.example']);
+      assert.equal(await served('https://c.example/?foo=1&id=2'), 'https://c.example/?foo=1&id=2');
+      await settings.close();
+    });
+    await check('network rules: spelling, port, path, sub-requests, site rules of the catalog next to it', async () => {
+      await b.send('setData', 'ownRules', ['bar@other.example', 'x[0]@other.example', 'c.d@trendyol.com', 'mtm_own@youtube.com']);
+      for (const [url, expected] of [
+        ['https://other.example/?a&BAR=1&b=2&x%5B0%5D=3&bar', 'https://other.example/?a&b=2'],
+        ['https://other.example/?bar=1#x', 'https://other.example/'],
+        ['https://other.example/?rebar=1&bar2=2', 'https://other.example/?rebar=1&bar2=2'],
+        ['https://another.example/?bar=1', 'https://another.example/?bar=1'],
+        ['https://c.example/?u=https://other.example/?bar=1', 'https://c.example/?u=https://other.example/?bar=1'],
+        ['https://www.trendyol.com/x?c.d=1&cxd=2&tyutm_a=3&q=4', 'https://www.trendyol.com/x?cxd=2&q=4'],
+        ['https://www.youtube.com/watch?v=1&mtm_own=2&si=3', 'https://www.youtube.com/watch?v=1'],
+        ['https://other.example/?sig=abc&bar=1', 'https://other.example/?sig=abc&bar=1'],
+      ]) assert.equal(await served(url), expected, url);
+      await served('https://c.example/');
+      b.requests.length = 0;
+      await page.evaluate(() => fetch('https://api.other.example/x?bar=1&k=2'));
+      assert.equal(b.requests[0].url, 'https://api.other.example/x?k=2');
+    });
+    await check('address bar and copied links', async () => {
+      await served('https://other.example/');
+      await page.evaluate(() => history.pushState({}, '', '/next?bar=1&k=2#bar=3'));
+      await until(() => page.url(), 'https://other.example/next?k=2');
+      assert.deepEqual((await b.run(() => cleanCopiedURLs(['https://other.example/?bar=1&k=2'], 'https://a.example/'))), ['https://other.example/?k=2']);
+    });
+    await check('export and import, wrong entries are left out, a restart of the worker', async () => {
+      const exported = (await b.send('storageAsJSON')).response;
+      assert.deepEqual(exported.ownRules, ['bar@other.example', 'c.d@trendyol.com', 'mtm_own@youtube.com', 'x[0]@other.example']);
+      await b.send('setData', 'ownRules', []);
+      assert.equal(await served('https://other.example/?bar=1'), 'https://other.example/?bar=1');
+      const settings = await open('settings.html');
+      const file = require('node:path').join(require('node:os').tmpdir(), `ClearURLs-own-${process.pid}.conf`);
+      fs.writeFileSync(file, JSON.stringify({ ownRules: ['.*', '(((', 'a&b', 5, null, 'bar@other.example', 'bar@OTHER.example'] }));
+      await Promise.all([settings.waitForEvent('load'), settings.setInputFiles('#importSettings', file)]);
+      fs.rmSync(file);
+      assert.deepEqual(await saved(), ['bar@other.example']);
+      assert.equal(await served('https://other.example/?bar=1&mtm_zz=2'), 'https://other.example/');
+      await settings.close();
+    });
+    await check('200 rules fit, the others keep working', async () => {
+      await b.send('setData', 'ownRules', Array.from({ length: 250 }, (_, i) => `own${i}@site${i}.example`));
+      assert.equal((await saved()).length, 200);
+      const count = await b.run(async () => (await chrome.declarativeNetRequest.getDynamicRules()).length);
+      console.log(`     ${count} network rules with 200 own rules`);
+      assert.ok(count < 1000);
+      assert.equal(await served('https://site99.example/?own99=1&mtm_zz=2&k=3'), 'https://site99.example/?k=3');
+      await b.send('setData', 'ownRules', []);
+    });
+  },
 };
 
 (async () => {

@@ -161,6 +161,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
                     <span id="disabled_sites_empty" class="text-muted"></span>
                     <ul id="disabledSites" class="list-unstyled"></ul>
                 </div>
+                <div class="mb-3">
+                    <label id="own_rules" for="ownRule"></label>
+                    <p id="own_rules_hint" class="text-muted"></p>
+                    <form id="ownRuleForm" class="own-rule-form">
+                        <input type="text" id="ownRule" class="form-control" placeholder="name@example.com" maxlength="300"
+                               autocomplete="off" spellcheck="false">
+                        <button type="submit" id="own_rules_add" class="btn btn-success"></button>
+                    </form>
+                    <p id="own_rules_wrong" class="text-danger" role="alert" hidden></p>
+                    <ul id="ownRules" class="list-unstyled"></ul>
+                </div>
                 <p id="etag_p" class="switch-row">
                     <label id="eTag_filtering_enabled"></label>
                     <label class="switch">

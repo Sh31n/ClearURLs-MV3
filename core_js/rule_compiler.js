@@ -32,6 +32,7 @@
 *   redirect      open html/redirect.html, which decodes the target of a redirection
 *   signedBlock   domain blocking for the next layer
 *   signed        leave URLs with a signature alone
+*   own           rules of the user for a single site, see own_rules.js
 *   globalSkip    exceptions of the global rules
 *   global        global rules. They only match if there is something to remove, and
 *                 the browser asks again after each removal
@@ -51,6 +52,7 @@ const DNR_PRIORITY = {
     signedBlockSkip: 6820,
     signedBlock: 6810,
     signed: 6800,
+    own: 6700,
     globalSkipOwn: 6600,
     globalSkip: 6500,
     global: 6200,
@@ -440,13 +442,14 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
         return {
             provider, pattern, listed, patterns, all,
             expression: new RegExp(pattern, "i"),
+            isOwn: isOwnProvider(provider),
             isGlobal: /^\^?(?:\.[*+]\??)?\$?$/.test(pattern) || pattern === "(?:)",
             methods: provider.getMethods(),
             // A rule for the fragment never reaches the network, see historyListener.js.
             raw: provider.getRawRules().filter(rule => !rule.startsWith("#"))
         };
     });
-    const sites = infos.filter(info => !info.isGlobal);
+    const sites = infos.filter(info => !info.isGlobal && !info.isOwn);
 
     // Redirections. The target is escaped, and the browser cannot unescape it in a rule.
     if (types.includes("main_frame")) {
@@ -502,6 +505,15 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
                 type: "redirect", redirect: {transform: {query: ""}}
             });
         }
+    }
+
+    // Rules of the user for single sites. Like the global rules they only match if there is something to
+    // remove, so they do not depend on the zones below. With the site outside of the expression, one
+    // rule is enough for a site.
+    for (const info of infos.filter(info => info.isOwn)) {
+        const from = rules.length;
+        await addPacked(DNR_PRIORITY.own, await packNames("[^?#]*", info.all.map(asRawName), isSupported));
+        for (const rule of rules.slice(from)) rule.condition.requestDomains = [getOwnSite(info.provider)];
     }
 
     // Global rules
@@ -584,7 +596,7 @@ let networkRulesQueue = Promise.resolve();
 
 // Settings that change the network rules.
 const NETWORK_SETTINGS = ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
-    "domainBlocking", "referralMarketing", "disabledSites"];
+    "domainBlocking", "referralMarketing", "disabledSites", "ownRules"];
 
 function updateNetworkRules() {
     networkRulesQueue = networkRulesQueue.then(async () => {

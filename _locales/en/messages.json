@@ -359,7 +359,7 @@
         "message": "None. The switch in the popup adds the site of the current page.",
         "description": "Shown in the settings if the list of sites is empty."
     },
-    "disabled_sites_remove": {
+    "list_remove": {
         "message": "Remove",
         "description": "Button in the settings that removes a site from the list."
     },
@@ -400,5 +400,53 @@
     },
     "clean_copying_title": {
         "message": "Takes effect on a page when it is loaded again"
+    },
+    "own_rules": {
+        "message": "Own rules"
+    },
+    "own_rules_hint": {
+        "message": "name removes a parameter on all sites, name@example.com only on that site and its subdomains. The cleaning tool can add rules, too."
+    },
+    "own_rules_add": {
+        "message": "Add"
+    },
+    "own_rules_wrong": {
+        "message": "This is not a rule. Write the name of one parameter, or name@site. 200 rules are possible."
+    },
+    "report_removed": {
+        "message": "Removed"
+    },
+    "report_nothing_removed": {
+        "message": "Nothing."
+    },
+    "report_remaining": {
+        "message": "Still there"
+    },
+    "report_nothing_left": {
+        "message": "No parameters."
+    },
+    "report_signed": {
+        "message": "This address has a signature and only works if nothing in it is changed."
+    },
+    "report_remove_here": {
+        "message": "Remove on $1"
+    },
+    "report_remove_everywhere": {
+        "message": "Remove on all sites"
+    },
+    "report_opened": {
+        "message": "only leads to another address, which was opened"
+    },
+    "report_blocked": {
+        "message": "This domain is blocked"
+    },
+    "report_rule_own": {
+        "message": "your own rule"
+    },
+    "report_rule_global": {
+        "message": "rule for all sites: $1"
+    },
+    "report_rule_site": {
+        "message": "rule for $2: $1"
     }
 }

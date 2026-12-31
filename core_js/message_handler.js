@@ -30,6 +30,7 @@ const messageFunctions = {
     saveOnExit,
     getSiteStatus,
     resetStatistics,
+    explainCleaning,
 
     /**
      * Switch the add-on on or off for the site of a page.
@@ -37,6 +38,22 @@ const messageFunctions = {
     async setSiteStatus(url, enabled) {
         await messageFunctions.setData("disabledSites", changeSite(url, enabled));
         return getSiteStatus(url);
+    },
+
+    /**
+     * Add a rule of the user. The answer is null if the text is not a rule.
+     */
+    async addOwnRule(text) {
+        const rule = parseOwnRule(text);
+        if (rule === null || storage.ownRules.length >= MAX_OWN_RULES) return null;
+
+        await messageFunctions.setData("ownRules", [...storage.ownRules, ownRuleToString(rule)]);
+        return storage.ownRules;
+    },
+
+    async removeOwnRule(text) {
+        await messageFunctions.setData("ownRules", storage.ownRules.filter(rule => rule !== text));
+        return storage.ownRules;
     },
 
     pureCleaning(url) {
@@ -54,7 +71,7 @@ const messageFunctions = {
 
         if (key === "contextMenuEnabled") await updateContextMenu();
         if (key === "globalStatus") changeIcon();
-        if (key === "ClearURLsData") start();
+        if (key === "ClearURLsData" || key === "ownRules") start();
         if (COPY_SETTINGS.includes(key)) await updateCopyScripts();
         if (NETWORK_SETTINGS.includes(key) || key === "ClearURLsData") await updateNetworkRules();
     },

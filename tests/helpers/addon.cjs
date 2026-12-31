@@ -11,7 +11,7 @@ const readAddonSource = file => fs.readFileSync(path.join(addonRoot, file), 'utf
 const engineFiles = ['core_js/utils/Multimap.js', 'core_js/utils/URLHashParams.js',
   'core_js/utils/decodeRedirectTarget.js', 'external_js/ip-range-check.js', 'core_js/tools.js',
   'core_js/badgedHandler.js', 'clearurls.js', 'core_js/pureCleaning.js', 'core_js/extra_rules.js',
-  'core_js/disabled_sites.js', 'core_js/historyListener.js', 'core_js/bypass.js', 'core_js/rule_compiler.js'];
+  'core_js/disabled_sites.js', 'core_js/own_rules.js', 'core_js/url_report.js', 'core_js/historyListener.js', 'core_js/bypass.js', 'core_js/rule_compiler.js'];
 
 function createContext({ settings = {}, globals = {}, extraRules = false } = {}) {
   const event = { addListener() {} };
@@ -19,7 +19,7 @@ function createContext({ settings = {}, globals = {}, extraRules = false } = {})
   const storage = {
     dataHash: 'fixture', globalStatus: true, historyListenerEnabled: true,
     statisticsStatus: false, loggingStatus: false, referralMarketing: true, badgedStatus: false,
-    localHostsSkipping: false, disabledSites: [], types: ['main_frame'], pingRequestTypes: [],
+    localHostsSkipping: false, disabledSites: [], ownRules: [], types: ['main_frame'], pingRequestTypes: [],
     ...settings,
   };
   const context = vm.createContext({

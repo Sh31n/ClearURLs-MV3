@@ -66,3 +66,25 @@
 #disabledSites {
     margin: 6px 0 0;
 }
+
+#own_rules {
+    display: block;
+}
+
+.own-rule-form {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+#own_rules_add {
+    flex: none;
+}
+
+#own_rules_hint {
+    margin-bottom: 8px;
+}
+
+#ownRules {
+    margin: 10px 0 0;
+}

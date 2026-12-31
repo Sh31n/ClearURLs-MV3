@@ -167,6 +167,9 @@ function setData(key, value) {
         case "disabledSites":
             storage[key] = toSiteList(value);
             break;
+        case "ownRules":
+            storage[key] = toOwnRuleList(value);
+            break;
         case "statisticsSince":
             storage[key] = toStatisticsStart(value);
             break;
@@ -263,6 +266,7 @@ function initSettings() {
     storage.eTagFiltering = false;
     storage.lastRuleCheck = 0;
     storage.disabledSites = [];
+    storage.ownRules = [];
 
     if (getBrowser() === "Firefox") {
         storage.types = ["font", "image", "imageset", "main_frame", "media", "object", "object_subrequest", "other", "script", "stylesheet", "sub_frame", "websocket", "xml_dtd", "xmlhttprequest", "xslt"];
@@ -348,7 +352,7 @@ browser.storage.onChanged.addListener(async (changes, area) => {
             JSON.stringify(newValue) === JSON.stringify(storageDataAsString(key))) continue;
 
         setData(key, newValue);
-        if (key === "ClearURLsData") start();
+        if (key === "ClearURLsData" || key === "ownRules") start();
     }
 });
 

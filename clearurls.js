@@ -262,7 +262,7 @@ function createProviders() {
     prvKeys = [];
     regExpCache.clear();
     if (!data || !data.providers) return;
-    data = {providers: withExtraRules(data.providers)};
+    data = {providers: withOwnRules(withExtraRules(data.providers))};
     getKeys(data.providers);
 
     for (let p = 0; p < prvKeys.length; p++) {

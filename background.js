@@ -36,6 +36,8 @@ importScripts(
     "core_js/historyListener.js",
     "core_js/extra_rules.js",
     "core_js/disabled_sites.js",
+    "core_js/own_rules.js",
+    "core_js/url_report.js",
     "core_js/bypass.js",
     "core_js/rule_compiler.js",
     "core_js/rule_loader.js",

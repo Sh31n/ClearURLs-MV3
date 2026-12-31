@@ -208,7 +208,7 @@ test('bypass: only for one URL in one tab', () => {
 
 test('texts of the new parts exist', () => {
   const messages = JSON.parse(fs.readFileSync(path.join(root, '_locales/en/messages.json'), 'utf8'));
-  for (const key of ['popup_html_configs_switch_site', 'disabled_sites', 'disabled_sites_empty', 'disabled_sites_remove',
+  for (const key of ['popup_html_configs_switch_site', 'disabled_sites', 'disabled_sites_empty', 'list_remove',
     'redirect_html_target', 'redirect_html_original',
     'popup_html_cleaning_tool', 'popup_html_settings', 'popup_html_theme_dark', 'popup_html_theme_light', 'popup_html_statistics_reset_confirm',
     'statistics_since', 'statistics_since_before', 'statistics_paused']) assert.ok(messages[key].message, key);
@@ -269,5 +269,52 @@ test('redirect page: accepts only http and https', async () => {
   for (const search of ['', '?u=', '?u=javascript:alert(1)', '?u=data:text/html,x', '?u=httpsx://a', '?u=//a.example']) {
     const page = await openRedirectPage(search, [{ response: 'https://b.example/' }]);
     assert.deepEqual([page.opened, page.asked(), page.document.body.hidden], [[], 0, true], search);
+  }
+});
+
+test('own rules: valid and wrong entries', () => {
+  const { context } = createContext();
+  const list = plain(context.toOwnRuleList([' ref ', 'REF', 'a.b@https://www.Example.com:8080/x?y', 'utm_x @ m.example.com', 'x[0]', '$y@localhost',
+    '', '@a.example', 'a b', 'a&b', 'a=b', 'a#b', '.*(', 'a@com', 'a@', 'a@x y', 'a@b@c.example', 'ş', 'a'.repeat(81), 7, null, { a: 1 }, 'a%20']));
+  assert.deepEqual(list, ['$y@localhost', 'a.b@example.com', 'ref', 'utm_x@m.example.com', 'x[0]']);
+  assert.deepEqual(plain(context.toOwnRuleList('ref')), []);
+  assert.equal(context.toOwnRuleList(Array.from({ length: 300 }, (_, i) => 'n' + i)).length, 200);
+});
+
+test('own rules: cleaned on the right sites only, names are no expressions', async () => {
+  const { clean } = await load({ settings: { ownRules: ['foo.x', 'bar@shop.example', 'x[0]', 'keywords@trendyol.com'] } });
+  assert.equal(clean('https://a.example/?foo.x=1&fooxx=2&FOO.X=3&bar=4&x[0]=5&x%5B0%5D=6#foo.x=7'), 'https://a.example/?fooxx=2&bar=4');
+  assert.equal(clean('https://shop.example/?bar=1&a=2'), 'https://shop.example/?a=2');
+  assert.equal(clean('https://m.shop.example:8080/?Bar=1&a=2'), 'https://m.shop.example:8080/?a=2');
+  assert.equal(clean('https://notshop.example/?bar=1'), 'https://notshop.example/?bar=1');
+  assert.equal(clean('https://shop.example.org/?bar=1'), 'https://shop.example.org/?bar=1');
+  assert.equal(clean('https://www.trendyol.com/x?keywords=1&tyutm_a=2&b=3'), 'https://www.trendyol.com/x?b=3');
+  assert.equal(clean('https://shop.example/?bar=1&sig=2'), 'https://shop.example/?bar=1&sig=2');
+});
+
+test('report: what was removed, by which rule, and what is left', async () => {
+  const { context } = await load({ settings: { ownRules: ['foo', 'bar@a.example'] } });
+  const explain = url => plain(context.explainCleaning(url));
+  assert.deepEqual(explain(' https://www.a.example/?utm_source=1&foo=2&bar=3&id=4&id=5&q=#ttclid=6&top=7 '), {
+    url: 'https://www.a.example/?utm_source=1&foo=2&bar=3&id=4&id=5&q=#ttclid=6&top=7',
+    cleaned: 'https://www.a.example/?id=4&id=5&q=#top=7', site: 'a.example', isSigned: false,
+    steps: [
+      { type: 'removed', text: 'utm_source=1', rule: '(?:%3F)?utm(?:_[a-z_]*)?', source: 'global' },
+      { type: 'removed', text: 'foo=2', rule: 'foo', source: 'own' },
+      { type: 'removed', text: 'ttclid=6', rule: 'ttclid', source: 'global' },
+      { type: 'removed', text: 'bar=3', rule: 'bar', source: 'own' },
+    ],
+    remaining: [{ name: 'id', value: '5', canBeRule: true }, { name: 'q', value: '', canBeRule: true }, { name: 'top', value: '7', canBeRule: true }],
+  });
+  const wrapped = explain('https://www.google.com/url?q=https%3A%2F%2Fb.example%2F%3Futm_source%3D1');
+  assert.equal(wrapped.cleaned, 'https://b.example/');
+  assert.deepEqual(wrapped.steps.map(step => step.type), ['opened', 'removed']);
+  assert.equal(explain('https://www.amazon.com/dp/B01/ref=sr_1?psc=1').steps[0].text, '/ref=sr_1');
+  assert.equal(explain('https://a.example/?sig=1&utm_source=2').isSigned, true);
+  assert.equal(explain('https://a.example/?a%20b=1').remaining[0].canBeRule, false);
+  for (const text of ['', 'not a URL', 'ftp://a.example/', 'https://', 'javascript:alert(1)']) assert.equal(explain(text), null);
+  // The report and the tool agree for every example of the catalog.
+  for (const url of ['https://www.youtube.com/watch?v=1&feature=share&si=2#t=3', 'https://m.facebook.com/a?fbclid=1&__tn__=2&id=3']) {
+    assert.equal(explain(url).cleaned, context.pureCleaning(url, true));
   }
 });
