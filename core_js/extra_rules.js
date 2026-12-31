@@ -155,11 +155,11 @@ const EXTRA_RULES = {
         },
         hepsiburada: {
             urlPattern: onSites("hepsiburada.com"),
-            rules: ["wt_[a-z0-9_.]+", "ftid", "url_src", "shortlink"]
+            rules: ["wt_[a-z0-9_.]+", "ftid", "url_src", "shortlink", "trackingId"]
         },
         n11: {
             urlPattern: onSites("n11.com"),
-            rules: ["(?:pfx|adj)[a-z0-9_]*"]
+            rules: ["(?:pfx|adj)[a-z0-9_]*", "adBidding", "referer"]
         },
         teknosa: {
             urlPattern: onSites("teknosa.com"),
@@ -246,6 +246,19 @@ const EXTRA_RULES = {
             urlPattern: onSites("gog.com"),
             referralMarketing: ["pp"]
         },
+        "playstation.com": {
+            urlPattern: onSites("playstation.com"),
+            rules: ["emcid"]
+        },
+        // Links in e-mails: message, template, country and language of the receiver.
+        "paypal.com": {
+            urlPattern: onSites("paypal.com"),
+            rules: ["unptid", "unp_tpcid", "ppid", "cnac", "rsta", "pgrp", "link_ref"]
+        },
+        "uber.com": {
+            urlPattern: onSites("uber.com"),
+            rules: ["uclick_id"]
+        },
         "humblebundle.com": {
             urlPattern: onSites("humblebundle.com"),
             rules: ["mcID", "linkID"]
@@ -260,7 +273,7 @@ const EXTRA_RULES = {
         },
         instagram: {
             urlPattern: onSites("instagram.com"),
-            rules: ["igsi", "stkn", "exln", "ig_rid", "dlrf", "psln", "cplk", "rpxt", "srtk", "obrf", "mdxt", "vrfl", "click_source"]
+            rules: ["igsi", "stkn", "exln", "ig_rid", "xtok", "ndid", "dlrf", "psln", "cplk", "rpxt", "srtk", "obrf", "mdxt", "vrfl", "click_source"]
         },
         threads: {
             urlPattern: onSites("threads.com", "threads.net"),
@@ -387,7 +400,8 @@ const EXTRA_RULES = {
             ["wired.com", "newyorker.com", "vogue.com", "gq.com"],
             ["vanityfair.com", "bonappetit.com", "arstechnica.com", "pitchfork.com"],
             ["architecturaldigest.com", "teenvogue.com", "allure.com", "self.com"],
-            ["glamour.com", "epicurious.com", "cntraveler.com", "them.us"]
+            ["glamour.com", "epicurious.com", "cntraveler.com", "them.us"],
+            ["wired.co.uk"]
         ].map((hosts, i) => ["Conde Nast " + (i + 1), {
             urlPattern: onSites(...hosts),
             rules: ["bxid", "cndid", "esrc", "hash[abc]", "mbid"]
@@ -426,6 +440,11 @@ const EXTRA_RULES = {
         google: {
             urlPattern: onSites("google.*"),
             rules: ["sclient", "g_ep", "visit_id", "uds"]
+        },
+        // The browser that the search came from. Other services of Google need the name.
+        "google search": {
+            urlPattern: "^https?:\\/\\/(?:www\\.)?google(?:\\.[a-z]{2,}){1,}\\/search\\?",
+            rules: ["client"]
         },
         bing: {
             urlPattern: onSites("bing.*"),

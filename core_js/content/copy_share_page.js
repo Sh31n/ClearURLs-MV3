@@ -94,6 +94,19 @@
         return Reflect.apply(write, target, [items]);
     });
 
+    // The share window of the system.
+    wrap(typeof Navigator === "undefined" ? null : Navigator.prototype, "share", async (share, target, args) => {
+        const data = args[0];
+        if (data && typeof data === "object") {
+            const cleaned = {...data};
+            for (const key of ["url", "text"]) {
+                if (data[key] != null) cleaned[key] = await clean(String(data[key]));
+            }
+            args = [cleaned];
+        }
+        return Reflect.apply(share, target, args);
+    });
+
     function getSelectedText() {
         let element = document.activeElement;
         while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;

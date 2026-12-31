@@ -820,6 +820,20 @@ const groups = {
       await sleep(300);
       assert.equal(await copied(), 'https://youtu.be/abc?si=typed', 'what the user copies by hand stays');
     });
+    await check('share buttons: the share window of the system', async () => {
+      // Stands in for the window. It is there before the add-on, as the one of the browser is.
+      const other = await b.context.newPage();
+      await other.addInitScript(() => { Navigator.prototype.share = async function (data) { window.shared = { own: this === navigator, ...data }; if (data?.files) window.shared.files = data.files.length; }; });
+      const share = async data => { await other.evaluate(data => navigator.share(data && { ...data, ...(data.files && { files: [new File(['a'], 'a.txt')] }) }), data); return other.evaluate(() => window.shared); };
+      await other.goto('https://www.youtube.com/');
+      assert.deepEqual(await share({ title: 'T', url: 'https://youtu.be/abc?si=x&t=1', text: 'Look: https://b.example/?mtm_zz=1' }), { own: true, title: 'T', url: 'https://youtu.be/abc?t=1', text: 'Look: https://b.example/' });
+      assert.deepEqual(await share({ url: '/watch?v=1', files: true }), { own: true, url: '/watch?v=1', files: 1 });
+      assert.deepEqual(await share(undefined), { own: true });
+      await other.goto('https://a.example/');
+      assert.equal((await share({ url: dirty })).url, dirty, 'other sites');
+      await other.close();
+      await page.bringToFront();
+    });
     await check('share buttons: only on the named sites', async () => {
       await open('https://a.example/');
       await viaWriteText(dirty); assert.equal(await copied(), dirty);
