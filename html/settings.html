@@ -32,6 +32,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
     <link rel="stylesheet" type="text/css" href="../css/switchButtons.css">
     <link rel="stylesheet" type="text/css" href="../css/core.css">
     <link rel="stylesheet" href="../css/pickr.nano.min.css">
+    <link rel="stylesheet" type="text/css" href="../css/settings.css">
     <style>
         td {
             word-wrap: break-word;
@@ -70,8 +71,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </div>
         </nav>
 
-        <div class="row">
-            <div class="col-lg-4 offset-lg-4">
+        <main class="settings">
                 <p class="text-center">
                     <button type="button" id="reset_settings_btn"
                     class="btn btn-danger" title="Reset everything settings"></button>
@@ -89,93 +89,83 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
                     <input type="file" name="file" id="importSettings"/>
                 </span>
                 </p>
-                <br />
-                <label id="badged_color_label"></label><br />
-                <div id="badged-color-picker" class="input-group">
-                </div>
-                <br />
-                <br />
+                <label id="badged_color_label"></label>
+                <div id="badged-color-picker"></div>
                 <p>
-                    <label id="rule_url_label"></label><br />
+                    <label id="rule_url_label"></label>
                     <input type="url" id="ruleURL" value="" name="ruleURL" class="form-control" />
                 </p>
-                <br />
                 <p>
-                    <label id="hash_url_label"></label><br />
+                    <label id="hash_url_label"></label>
                     <input type="url" id="hashURL" value="" name="hashURL" class="form-control" />
                 </p>
-                <br />
                 <p>
-                    <label id="types_label"></label><br />
+                    <label id="types_label"></label>
                     <input type="text" id="types" value="" name="types" class="form-control" />
                 </p>
-                <br />
                 <p>
-                    <label id="logLimit_label"></label><br />
+                    <label id="logLimit_label"></label>
                     <input type="number" id="logLimit" value="" name="logLimit" class="form-control" min="0" max="5000">
                 </p>
-                <br />
-                <p>
-                    <label id="domain_blocking_enabled" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="domain_blocking_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="domainBlocking">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <p>
-                    <label id="local_hosts_skipping" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="local_hosts_skipping"></label>
                     <label class="switch">
                         <input type="checkbox" id="localHostsSkipping">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <p>
-                    <label id="history_listener_enabled" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="history_listener_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="historyListenerEnabled">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <p>
-                    <label id="context_menu_enabled" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="context_menu_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="contextMenuEnabled">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <p>
-                    <label id="referral_marketing_enabled" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="referral_marketing_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="referralMarketing">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <p>
-                    <label id="ping_blocking_enabled" style="font-weight: bold;"></label><br />
+                <p class="switch-row">
+                    <label id="ping_blocking_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="pingBlocking">
                         <span class="slider round"></span>
                     </label>
                 </p>
                 <div class="mb-3">
-                    <label id="disabled_sites" style="font-weight: bold;"></label><br />
+                    <label id="disabled_sites"></label>
                     <span id="disabled_sites_empty" class="text-muted"></span>
                     <ul id="disabledSites" class="list-unstyled"></ul>
                 </div>
-                <p id="etag_p">
-                    <label id="eTag_filtering_enabled" style="font-weight: bold;"></label><br />
+                <p id="etag_p" class="switch-row">
+                    <label id="eTag_filtering_enabled"></label>
                     <label class="switch">
                         <input type="checkbox" id="eTagFiltering">
                         <span class="slider round"></span>
                     </label>
                 </p>
-                <br />
                 <p class="text-center">
                     <button type="button" id="save_settings_btn"
                     class="btn btn-success" title="Save the settings"></button>
                 </p>
-            </div>
-        </div>
+        </main>
 
         <!-- Optional JavaScript -->
         <script src="../browser-polyfill.js"></script>

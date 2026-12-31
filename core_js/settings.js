@@ -44,6 +44,11 @@ const pickr = Pickr.create({
  * Load only when document is ready
  */
 (function () {
+    // Not a tab: the window of chrome://extensions, which has a heading of its own.
+    browser.tabs.getCurrent().then(tab => {
+        document.documentElement.classList.toggle('embedded', !tab);
+    }).catch(handleError);
+
     pickr.on('init', () => {
         getData();
         setText();

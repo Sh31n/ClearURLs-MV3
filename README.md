@@ -51,7 +51,7 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 | `contextMenus` | "Copy clean link location" |
 | `storage`, `unlimitedStorage` | Settings, rules, statistics and log, on your computer only |
 
-The browser shows no warning for these besides the access to all sites, which has to stay. The original also asks for the browsing history and the downloads.
+The browser shows no warning for these besides the access to all sites, which has to stay. After an update from 1.28.1 or older the extensions page still lists "Read your browsing history" and "Manage your downloads": the browser remembers that they were once allowed, but the add-on no longer has them. The lines disappear if you export the settings, remove the add-on, install it again and import the file. The original also asks for the browsing history and the downloads.
 
 ## Tests
 

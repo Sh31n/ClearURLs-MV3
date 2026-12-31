@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.28.3 MV3] - 2026-12-31
+
+### Changed
+- "Open extension website" on the extensions page opens the page of this version on GitHub, not the documentation of the original
+- The settings fit into the window "Extension options": margins, a wider window, no second heading, switches next to their texts
+
 ## [1.28.2 MV3] - 2026-12-31
 
 ### Added

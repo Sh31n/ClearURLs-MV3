@@ -1,0 +1,68 @@
+/*
+ * ClearURLs
+ * Copyright (c) 2017-2025 Kevin Röbert
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/* The page is shown in a tab and in the window "Extension options" of chrome://extensions. */
+.settings {
+    box-sizing: border-box;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 12px 20px 20px;
+    overflow-wrap: anywhere;
+}
+
+/* That window takes its width from the page. */
+.embedded body {
+    min-width: 520px;
+}
+
+.embedded .navbar {
+    display: none;
+}
+
+.settings > p,
+.settings > div {
+    margin: 0 0 18px;
+}
+
+.settings label {
+    margin-bottom: 6px;
+}
+
+.settings .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.settings .switch-row label {
+    margin: 0;
+}
+
+.settings .switch {
+    flex: none;
+}
+
+#badged_color_label,
+#disabled_sites {
+    display: block;
+}
+
+#disabledSites {
+    margin: 6px 0 0;
+}
