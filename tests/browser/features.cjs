@@ -288,7 +288,7 @@ const groups = {
       await popup.waitForSelector('#loggingPage', { state: 'hidden' });
 
       const color = () => popup.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      assert.equal(await color(), 'rgb(11, 11, 11)');
+      assert.equal(await color(), 'rgb(35, 34, 43)');
       await popup.click('#theme');
       await until(color, 'rgb(255, 255, 255)');
       await until(() => storage(b, 'theme'), 'light');
@@ -472,6 +472,18 @@ const groups = {
       const small = JSON.stringify({ providers: { globalRules: { urlPattern: '.*', rules: ['newtracker'] } } });
       assert.deepEqual(await serve(small, 'wrong'), ['hash_status_code_3', 206]);
       assert.deepEqual(await serve('{"a":1}'), ['hash_status_code_4', 206]);
+      // After an error the server is asked again in an hour, not at each start of the service worker.
+      assert.deepEqual(await b.run(() => {
+        const wait = storage.lastRuleCheck + 24 * 3600000 - Date.now(), real = checkForNewRules, saved = storage.lastRuleCheck;
+        let calls = 0;
+        checkForNewRules = () => { calls++; };
+        checkForNewRulesIfDue();
+        storage.lastRuleCheck -= 3600000;
+        checkForNewRulesIfDue();
+        checkForNewRules = real;
+        storage.lastRuleCheck = saved;
+        return [Math.round(wait / 60000), calls];
+      }), [60, 1]);
       assert.deepEqual(await serve(small), ['hash_status_code_2', 1]);
       assert.equal(await served('https://a.example/?mtm_zz=1&newtracker=2'), 'https://a.example/?mtm_zz=1');
       assert.deepEqual(await serve(small), ['hash_status_code_1', 1]);

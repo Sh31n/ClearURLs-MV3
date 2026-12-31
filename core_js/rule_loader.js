@@ -22,6 +22,7 @@
 * newer ones are downloaded from the rule server.
 */
 const RULE_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
+const RULE_CHECK_RETRY = 60 * 60 * 1000;
 
 /**
  * Load the copy of the rules that comes with the add-on.
@@ -75,6 +76,8 @@ async function checkForNewRules() {
     } catch (error) {
         console.error("[ClearURLs]: Could not download the rules from the given URL due to the following error: ", error);
         storeHashStatus(4);
+        // Not at each start of the service worker, which can be every minute.
+        storage.lastRuleCheck = Date.now() - RULE_CHECK_INTERVAL + RULE_CHECK_RETRY;
     }
 
     saveOnDisk(["ClearURLsData", "dataHash", "hashStatus", "lastRuleCheck"]);

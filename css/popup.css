@@ -1,12 +1,18 @@
-/* Only black, white and grey, except for the logo. Dark unless the user chose light, see popup.js */
+/* The colours of the original popup. Dark unless the user chose light, see popup.js */
 :root {
     color-scheme: dark;
-    --back:   light-dark(#ffffff, #0b0b0b);
-    --raised: light-dark(#f3f3f3, #181818);
-    --line:   light-dark(#dcdcdc, #2e2e2e);
-    --text:   light-dark(#111111, #f2f2f2);
-    --soft:   light-dark(#5c5c5c, #a3a3a3);
-    --off:    light-dark(#b9b9b9, #4a4a4a);
+    --back:   light-dark(#ffffff, #23222b);
+    --raised: light-dark(#f1f1f4, #42414d);
+    --line:   light-dark(#d5d5dc, #42414d);
+    --text:   light-dark(#15141a, #fbfbfe);
+    --soft:   light-dark(#5b5b66, #b1b1bd);
+    --orange: #ff7800;
+    --green:  #b5e61d;
+    --yellow: #ffc107;
+    --blue:   #007bff;
+    --teal:   #17a2b8;
+    --red:    #dc3545;
+    --stripes: repeating-linear-gradient(135deg, #ffffff26 0 7px, #ffffff00 7px 14px);
 }
 :root[data-theme="light"] { color-scheme: light; }
 
@@ -27,11 +33,12 @@ header {
     align-items: center;
     gap: 10px;
     padding: 9px 16px;
-    border-bottom: 1px solid var(--line);
+    background: #343a40;
+    color: #ffffff;
 }
-header > div { flex: 1; display: flex; align-items: baseline; gap: 7px; }
-h1 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.2; }
-.version { color: var(--soft); font-size: 11px; }
+header > div { flex: 1; display: flex; align-items: center; gap: 7px; }
+h1 { margin: 0; color: var(--orange); font-size: 15px; font-weight: 650; line-height: 1.2; }
+.version { padding: 1px 5px; border-radius: 4px; background: var(--yellow); color: #212529; font-size: 10px; font-weight: 700; }
 .logo { width: 24px; height: 28px; }
 
 main { padding: 0 16px 10px; }
@@ -53,10 +60,16 @@ button, .button {
 button:hover, .button:hover { border-color: var(--soft); }
 button:active, .button:active { background: var(--line); }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.icon { padding: 5px; line-height: 0; background: none; border-color: transparent; }
+.icon { padding: 5px; line-height: 0; background: none; border-color: transparent; color: inherit; }
+.icon:active { background: #23272b; }
 .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .buttons > * { display: flex; align-items: center; justify-content: center; padding: 7px 8px; text-align: center; text-decoration: none; overflow-wrap: anywhere; cursor: default; }
+.primary, #reset_counter_btn { color: #ffffff; }
+.primary { background: var(--blue); border-color: var(--blue); }
+.primary:hover, .primary:active { background: #0069d9; border-color: #0062cc; }
+#reset_counter_btn { background: var(--red); border-color: var(--red); }
+#reset_counter_btn:hover, #reset_counter_btn:active { background: #c82333; border-color: #bd2130; }
 .buttons.odd > :last-child { grid-column: 1 / -1; }
 
 .slider {
@@ -67,7 +80,7 @@ button:active, .button:active { background: var(--line); }
     height: 20px;
     margin: 0;
     border-radius: 10px;
-    background: var(--off);
+    background: var(--orange);
     transition: background .15s;
 }
 .slider::before {
@@ -78,24 +91,26 @@ button:active, .button:active { background: var(--line); }
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--back);
+    background: #ffffff;
     transition: transform .15s;
 }
-.slider:checked { background: var(--text); }
+.slider:checked { background: var(--green); }
 .slider:checked::before { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .slider, .slider::before { transition: none; } }
 
-/* Two parts: all elements are hatched, blocked is solid */
+/* Two parts: all elements are teal, blocked is red */
 .bar {
     height: 12px;
     overflow: hidden;
-    border: 1px solid var(--soft);
     border-radius: 4px;
-    background: repeating-linear-gradient(135deg, var(--line) 0 5px, var(--back) 5px 10px);
+    background: var(--stripes) var(--teal);
 }
-.bar i { display: block; width: 0; height: 100%; background: var(--text); }
+.bar i { display: block; width: 0; height: 100%; background: var(--stripes) var(--red); }
 dl { margin: 7px 0 5px; }
 dl div { display: flex; justify-content: space-between; padding: 1px 0; }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 .strong { font-weight: 650; }
+#statistics_total_elements { color: light-dark(#117a8b, #37b9ce); }
+#statistics_value { color: light-dark(#c82333, #f0616e); }
+#statistics_value_global_percentage { color: light-dark(#1e7e34, #3ac45a); }
 #statistic_section.off :is(.bar, dl) { opacity: .45; }

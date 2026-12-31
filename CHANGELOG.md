@@ -22,11 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - English only, the other 21 languages were removed
-- New popup in black, white and grey, except for the logo, without the donation dialog and the state of the rules
+- New layout of the popup in the old colours, without the donation dialog and the state of the rules
 - The permissions `webNavigation` ("Read your browsing history") and `downloads` ("Manage your downloads") are not needed any more. If a script changes the address of a frame without a request, that is not cleaned any more
 - Exported files are saved like every other download. The browser only asks for the folder if its settings say so
 
 ### Fixed
+- If the rule server did not answer, it was asked again at each start of the service worker. Now it is asked again after an hour
 - An address with more than 20 scattered tracking fields could end on an error page
 
 ## [1.28.1 MV3] - 2026-12-31

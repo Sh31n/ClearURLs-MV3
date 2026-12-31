@@ -31,7 +31,7 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 ## Differences from the original
 
 - **Language:** English only.
-- **Popup:** black, white and grey, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
+- **Popup:** a new layout in the old colours, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
 - **Frames:** a frame is cleaned when it is loaded. If a script changes the address of a frame later, without a request, that is not cleaned, because it would need the permission to read the browsing history. The address bar and everything a frame requests are cleaned as before.
 - **Parameters without "="**, for example `?page&feature=share`: rules for single sites are not applied to such a request, because the browser would change `page` to `page=` as well. Rules for all sites are applied. The address bar is cleaned when the page is open.
 - **Rules for single sites** know the usual spelling and lower case. `?FEATURE=share` is only cleaned in the address bar.
