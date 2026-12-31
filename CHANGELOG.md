@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.28.0 MV3] - 2026-12-31
+
+ClearURLs 1.28.0 for Manifest V3, for Chrome and other Chromium browsers (128 or later).
+
+### Changed
+- The browser cleans the requests itself with `declarativeNetRequest` rules, which `core_js/rule_compiler.js` makes from the ClearURLs rules
+- Redirections open `html/redirect.html`, which reads the target. The tracking site gets no request
+- What is behind `#` and unusual spellings of a parameter are cleaned in the address bar when the page opens
+- A copy of the rules comes with the add-on. New rules are looked for at the start of the browser and once a day
+- Settings take effect at once
+- The ETag filter removes the header instead of replacing it
+- Incognito windows leave no log and no statistics
+- Fewer permissions: `tabs` is not needed any more
+
+### Fixed
+- The badge and the statistics also count when the log is off
+- Imported settings are saved
+- The cleaning tool keeps the order of the lines and lines that are not a URL
+
+### Removed
+- Watchdog, there is no permanent background page any more
+- Support for Firefox, use the original add-on there
+
 ## [1.28.0] - 2026-11-21
 
 ### Compatibility note

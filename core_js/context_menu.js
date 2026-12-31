@@ -16,42 +16,58 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*jshint esversion: 6 */
+/*jshint esversion: 11 */
 /*
 * This script is responsible for context menu cleaning functions
 * and based on: https://github.com/mdn/webextensions-examples/tree/master/context-menu-copy-link-with-types
 */
 
-function contextMenuStart() {
-    if(storage.contextMenuEnabled) {
+/**
+ * Create or remove the entry. The browser keeps it while the service worker is stopped.
+ */
+async function updateContextMenu() {
+    await browser.contextMenus.removeAll();
+
+    if (storage.contextMenuEnabled) {
         browser.contextMenus.create({
             id: "copy-link-to-clipboard",
             title: translate("clipboard_copy_link"),
             contexts: ["link"]
-        });
-
-        browser.contextMenus.onClicked.addListener((info, tab) => {
-            if (info.menuItemId === "copy-link-to-clipboard") {
-                const url = pureCleaning(info.linkUrl);
-                const code = "copyToClipboard(" +
-                JSON.stringify(url)+");";
-
-                browser.tabs.executeScript({
-                    code: "typeof copyToClipboard === 'function';",
-                }).then((results) => {
-                    if (!results || results[0] !== true) {
-                        return browser.tabs.executeScript(tab.id, {
-                            file: "/external_js/clipboard-helper.js",
-                        }).catch(handleError);
-                    }
-                }).then(() => {
-                    return browser.tabs.executeScript(tab.id, {
-                        code,
-                    });
-                }).catch((error) => {
-                    console.error("Failed to copy text: " + error);
-                });
-            }
-        });
+        }, () => void browser.runtime.lastError);
     }
 }
+
+/**
+ * Runs in the page.
+ */
+function copyToClipboard(text) {
+    function oncopy(event) {
+        document.removeEventListener("copy", oncopy, true);
+
+        event.stopImmediatePropagation();
+
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", text);
+    }
+    document.addEventListener("copy", oncopy, true);
+
+    return document.execCommand("copy");
+}
+
+browser.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId !== "copy-link-to-clipboard") return;
+
+    await ready;
+    let url = info.linkUrl;
+    try {
+        url = pureCleaning(url);
+    } catch (error) {
+        handleError(error); // copy the link as it is
+    }
+
+    browser.scripting.executeScript({
+        target: {tabId: tab.id, frameIds: [info.frameId || 0]},
+        func: copyToClipboard,
+        args: [url]
+    }).catch(error => console.error("Failed to copy text: " + error));
+});

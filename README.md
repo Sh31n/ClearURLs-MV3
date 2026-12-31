@@ -1,116 +1,50 @@
-<a href="https://www.paypal.me/KevinRoebert" target="_blank"><img src="https://raw.githubusercontent.com/KevinRoebert/DonateButtons/master/Paypal.png" alt="Buy Me A Coffee" height="55"></a>
-<a href="https://www.buymeacoffee.com/KevinRoebert" target="_blank"><img src="https://raw.githubusercontent.com/KevinRoebert/DonateButtons/master/BuyMeACoffee.png" alt="Buy Me A Coffee" height="55"></a>
-<a href="https://www.patreon.com/cw/ClearURLs/" target="_blank"><img src="img/Patreon.png" alt="Patreon" height="55"></a>
+<img src="img/clearurls_128x128.png" width="72" alt="">
 
+# ClearURLs MV3
 
-[<img src="https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg" alt="for Firefox" height="60px">](https://addons.mozilla.org/firefox/addon/clearurls/)
+An unofficial version of [ClearURLs](https://github.com/ClearURLs/Addon) by Kevin Röbert for Manifest V3, so that it runs in current Chrome and other Chromium browsers. It removes tracking elements from URLs. The original author is not involved in this version. For Firefox, use the original.
 
-# <sub><img src="https://gitlab.com/ClearURLs/ClearUrls/raw/master/img/clearurls.svg" width="64px" height="64px"></sub> ClearURLs
+It uses the same [rules](https://docs.clearurls.xyz) from the same server, and has the same popup, settings, log and cleaning tool.
 
-**ClearURLs** is an add-on based on the new WebExtensions technology and is optimized for *Firefox*.
+## Install
 
-This extension will automatically remove tracking elements from URLs to help protect your privacy when browsing the Internet, 
-which is regularly updated by us and can be found [here](https://gitlab.com/anti-tracking/ClearURLs/rules/-/raw/master/data.min.json).
+1. Download the zip from [Releases](https://github.com/Sh31n/clearurls-mv3/releases) and unpack it into a folder that you keep.
+2. Open `chrome://extensions` and turn on developer mode.
+3. Choose "Load unpacked" and select the folder.
 
-## Application
-Many websites use tracking elements in the URL (e.g. `https://example.com?utm_source=newsletter1&utm_medium=email&utm_campaign=sale`) to mark your online activity. 
-All that tracking code is not necessary for a website to be displayed or work correctly and can therefore be removed—that is exactly what ClearURLs does.
+It needs Chromium 128 or later. It is not in the Chrome Web Store and does not update itself, only the ClearURLs rules do. To take over settings from the original, export them there and import the file here, then turn the original off.
 
-Another common example are Amazon URLs. If you search for a product on Amazon you will see a very long URL, such as: 
-```
-https://www.amazon.com/dp/exampleProduct/ref=sxin_0_pb?__mk_de_DE=ÅMÅŽÕÑ&keywords=tea&pd_rd_i=exampleProduct&pd_rd_r=8d39e4cd-1e4f-43db-b6e7-72e969a84aa5&pd_rd_w=1pcKM&pd_rd_wg=hYrNl&pf_rd_p=50bbfd25-5ef7-41a2-68d6-74d854b30e30&pf_rd_r=0GMWD0YYKA7XFGX55ADP&qid=1517757263&rnid=2914120011
-```
+## How it works
 
-Indeed most of the above URL is tracking code. Once ClearURLs has cleaned the address, it will look like this:
-`https://www.amazon.com/dp/exampleProduct`
+In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 430 at the moment, and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
 
-## Features
+Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request.
 
-* Removes tracking from URLs automatically in the background
-* Blocks some common ad domains (optional)
-* Has a built-in tool to clean up multiple URLs at once
-* Supports redirection to the destination, without tracking services as middleman
-* Adds an entry to the context menu so that links can be copied quickly and cleanly
-* Blocks hyperlink auditing, also known as *ping tracking* (see also [this article](https://html.spec.whatwg.org/multipage/links.html#hyperlink-auditing))
-* Prevents ETag tracking
-* Prevents tracking injection over history API (see also: [The replaceState() method](https://developer.mozilla.org/en-US/docs/Web/API/History_API#The_replaceState()_method))
-* Prevents Google from rewriting the search results (to include tracking elements)
-* Prevents Yandex from rewriting the search results (to include tracking elements)
+## Differences from the original
+
+- **Parameters without "="**, for example `?page&feature=share`: rules for single sites are not applied to such a request, because the browser would change `page` to `page=` as well. Rules for all sites are applied. The address bar is cleaned when the page is open.
+- **Rules for single sites** know the usual spelling and lower case. `?FEATURE=share` is only cleaned in the address bar.
+- **Redirections** are followed for pages, not for images, scripts and frames.
+- **Fields behind "#"** are removed when the page opens, not before. They are never sent to a server.
+- **Detectable:** a site that knows the ID of this add-on can find out that it is installed, because two of its pages have to be reachable from the web.
+- The ETag filter leaves no entries in the log.
 
 ## Permissions
-Reasoning for needed permissions you can find under [this wiki page](https://docs.clearurls.xyz/permissions).
 
-## Screenshot
-![Interface (version 1.14.0)](https://docs.clearurls.xyz/1.22.0/assets/img/interface.png)
+| Permission | Why |
+|---|---|
+| Access to all sites | URLs are cleaned everywhere |
+| `declarativeNetRequestWithHostAccess` | To clean, redirect and block requests |
+| `webRequest` | To count and log what was cleaned. Nothing is changed with it |
+| `webNavigation`, `scripting` | To clean the address bar and to copy a clean link |
+| `contextMenus` | "Copy clean link location" |
+| `storage`, `unlimitedStorage` | Settings, rules, statistics and log, on your computer only |
+| `downloads` | To export settings and log |
 
-## CI/CD Artifacts Download (for Firefox- and Chrome-Dev only)
-Here you can download the packed files for the Firefox- and Chrome-Dev:
+## Tests
 
- - [ClearURLs.zip](https://gitlab.com/ClearURLs/ClearUrls/-/jobs/artifacts/master/raw/ClearURLs.zip?job=bundle%20addon)
+See [tests/README.md](tests/README.md). The code and the tests of this version were written with the help of an AI model (Claude) and have not had an independent review.
 
-## Test
-If you want to test whether ClearURLs works correctly on your system, you can go to this test page: [https://test.clearurls.xyz/](https://test.clearurls.xyz/)
+## License
 
-## Contribute
-If you have any suggestions or complaints, please [create an issue.](https://gitlab.com/ClearURLs/ClearUrls/issues/new)
-
-**Note: If you have any suggestions or complaints regarding the rules, please [create an issue in this repo](https://gitlab.com/anti-tracking/ClearURLs/rules/-/issues/new) or email us rules.support (at) clearurls.xyz (this mail will automatically create a new issue in this repo).**
-
-### Translate ClearURLs
-You want to help translating ClearURLs into many languages? – Nice
-
-You can choose between two options to contribute. You can create a merge request, or you can use the POEditor to translate ClearURLs.
-
-*Hint: The description field in the translation files are only an information for what the translation is used. 
-It is not necessary to translate the description field; in the most cases it is empty.*
-
-#### Merge request
-If you want to create a merge request, you must open the path [`_locales/en/messages.json`](https://gitlab.com/ClearURLs/ClearUrls/-/blob/master/_locales/en/messages.json) in the ClearURLs repo 
-and translate the english terms into terms of your language. Once you have translated all the terms, you make a pull request of your translation. 
-Please push your translation into the folder `_locales/{language code}/messages.json`.
-
-#### POEditor
-[<img src="https://poeditor.com/public/images/logo/logo.svg" alt="https://poeditor.com/join/project/vKTpQWWvk2" width="150">](https://poeditor.com/join/project/vKTpQWWvk2)
-
-## Projects that use parts of ClearURLs
-
-* [Uroute](https://github.com/walterl/uroute) used ClearURLs to filter/clean URL before launching browser
-* [Scrub](https://gitlab.com/CrunchBangDev/cbd-cogs/-/tree/master/Scrub) used ClearURLs to filter/clean URLs as cog for the Red Discord bot
-* [Unalix](https://github.com/AmanoTeam/Unalix) small, dependency-free, fast Python package for removing tracking fields from URLs
-* [Unalix-nim](https://github.com/AmanoTeam/Unalix-nim) small, dependency-free, fast Nim package and CLI tool for removing tracking fields from URLs
-* [UnalixAndroid](https://github.com/AmanoTeam/UnalixAndroid) simple Android app that removes link masking/tracking and optionally resolves shortened links
-* [pl-fe](https://github.com/mkljczk/pl-fe) is a Fediverse client which uses ClearURLs code to clean URLs from displayed posts and recommend cleaning URLs from created posts
-* [URLCheck](https://github.com/TrianguloY/URLCheck) is an Android app to review and edit URLs before opening them. Allows to use the ClearURLs catalog.
-
-## Recommended by...
-*  [ghacks-user.js](https://github.com/ghacksuserjs/ghacks-user.js/wiki/4.1-Extensions)
-*  [Awesome Humane Tech List](https://github.com/humanetech-community/awesome-humane-tech#tracking)
-*  [PrivacyTools](https://www.privacytools.io/browsers/#addons)
-*  [New York Times Wirecutter](https://www.nytimes.com/wirecutter/reviews/our-favorite-ad-blockers-and-browser-extensions-to-protect-privacy/#cleaner-links-clearurls)
-*  ClearURLs is part of Mozilla's recommended extensions program
-
-## Copyright
-We use some third-party scripts in our add-on. The authors and licenses are listed below.
--   [WebExtension browser API Polyfill](https://github.com/mozilla/webextension-polyfill) |
-    Copyright by Mozilla |
-    [MPL-2.0](https://github.com/mozilla/webextension-polyfill/blob/master/LICENSE)
--   [Bootstrap](https://github.com/twbs/bootstrap) |
-    Copyright 2011-2016 Twitter, Inc. |
-    [MIT](https://github.com/twbs/bootstrap/blob/master/LICENSE)
--   [jQuery](https://github.com/jquery/jquery/) |
-    Copyright JS Foundation and other contributors |
-    [MIT](https://jquery.org/license/)
--   [DataTables](https://github.com/DataTables/DataTables/tree/master) |  Copyright (c) 2008-2015 SpryMedia Limited | [MIT](https://datatables.net/license/)
--   [Pickr](https://github.com/Simonwep/pickr/) | Copyright (c) 2018 - 2020 Simon Reinisch |
-    [MIT](https://github.com/Simonwep/pickr/blob/master/LICENSE)
--   [Font Awesome](https://github.com/FortAwesome/Font-Awesome/) | Copyright (c) @fontawesome |
-    [Font Awesome Free License](https://github.com/FortAwesome/Font-Awesome/blob/master/LICENSE.txt)
-
-
-## Star History
-
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ClearURLs/Addon&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ClearURLs/Addon&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=ClearURLs/Addon&type=Date" />
- </picture>
+LGPL-3.0, see [LICENSE](LICENSE). Copyright 2017-2026 Kevin Röbert for the original work.

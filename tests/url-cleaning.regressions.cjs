@@ -166,7 +166,7 @@ test('the injected history script preserves the existing navigation state', asyn
     location: { href: url },
     history: { state, replaceState(value, title, url) { this.state = value; this.url = url; } },
   };
-  vm.runInNewContext(script.code, page);
+  vm.runInNewContext(`(${script.func})(...${JSON.stringify(script.args)})`, page);
   assert.equal(page.history.url, 'https://example.com/?id=42');
   assert.strictEqual(page.history.state, state);
 });

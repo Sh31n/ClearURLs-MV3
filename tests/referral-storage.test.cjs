@@ -20,17 +20,18 @@ function startWithStorage(disk) {
             get: async () => ({ ...disk }),
             set: async values => Object.assign(disk, values),
           },
+          onChanged: { addListener() {} },
         },
+        runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} } },
       },
       console: { log() {} },
       handleError: reject,
       isEmpty: value => Object.getOwnPropertyNames(value).length === 0,
-      getBrowser: () => 'Firefox',
+      getBrowser: () => 'Chrome',
       translate: key => key,
       start: () => resolve(context.getData('referralMarketing')),
-      changeIcon() {},
-      contextMenuStart() {},
-      historyListenerStart() {},
+      isStorageAvailable: () => true,
+      checkForNewRulesIfDue() {},
     });
     vm.runInContext(source, context, { filename: 'core_js/storage.js' });
   });

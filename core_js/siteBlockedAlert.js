@@ -36,8 +36,9 @@ function setText()
 (function() {
     setText();
 
-    const source = new URLSearchParams(window.location.search).get("source");
-    document.getElementById('page').href = decodeURIComponent(source);
+    // The browser appends the URL as it is, see rule_compiler.js.
+    const source = window.location.href.split("?source=").slice(1).join("?source=");
+    if (/^https?:/i.test(source)) document.getElementById('page').href = source;
 })();
 
 /**

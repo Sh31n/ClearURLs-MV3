@@ -24,6 +24,11 @@ var storage = [];
 var hasPendingSaves = false;
 var pendingSaves = new Set();
 
+// An incognito window has its own service worker, but the same storage. It reads the settings
+// and leaves no traces: no log, no statistics.
+const isIncognito = Boolean(browser.extension?.inIncognitoContext);
+const RECORDS = ["log", "totalCounter", "cleanedCounter"];
+
 /**
  * Writes the storage variable to the disk.
  */
@@ -78,50 +83,45 @@ function saveOnDisk(keys) {
     let json = {};
 
     keys.forEach(function (key) {
+        if (isIncognito && RECORDS.includes(key)) return;
         json[key] = storageDataAsString(key);
     });
 
-    console.log(translate('core_save_on_disk'));
     browser.storage.local.set(json).catch(handleError);
 }
 
 /**
- * Schedule to save a key to disk in 30 seconds.
+ * Schedule to save a key to disk in 3 seconds. The browser stops
+ * the service worker after 30 seconds without an event.
  * @param  {String} key
  */
 function deferSaveOnDisk(key) {
-    if (hasPendingSaves) {
-        pendingSaves.add(key);
-        return;
-    }
+    pendingSaves.add(key);
+    if (hasPendingSaves) return;
 
     setTimeout(function () {
         saveOnDisk(Array.from(pendingSaves));
         pendingSaves.clear();
         hasPendingSaves = false;
-    }, 30000);
+    }, 3000);
     hasPendingSaves = true;
 }
 
 /**
  * Start sequence for ClearURLs.
  */
-function genesis() {
-    browser.storage.local.get(null).then((items) => {
-        initStorage(items);
+async function genesis() {
+    const items = await browser.storage.local.get(null);
+    initStorage(items);
 
-        // Start the clearurls.js
-        start();
+    if (!isStorageAvailable()) {
+        await loadBundledRules();
+        storeHashStatus(1);
+        saveOnDisk(["ClearURLsData", "dataHash", "hashStatus"]);
+    }
 
-        //Set correct icon on startup
-        changeIcon();
-
-        // Start the context_menu
-        contextMenuStart();
-
-        // Start history listener
-        historyListenerStart();
-    }, handleError);
+    // Start the clearurls.js
+    start();
 }
 
 /**
@@ -194,6 +194,8 @@ function initStorage(items) {
 
     if (!isEmpty(items)) {
         Object.entries(items).forEach(([key, value]) => {
+            // Belongs to rule_compiler.js
+            if (key === "networkRules") return;
             setData(key, value);
         });
     }
@@ -224,7 +226,7 @@ function initSettings() {
     storage.domainBlocking = true;
     storage.pingBlocking = true;
     storage.eTagFiltering = false;
-    storage.watchDogErrorCount = 0;
+    storage.lastRuleCheck = 0;
 
     if (getBrowser() === "Firefox") {
         storage.types = ["font", "image", "imageset", "main_frame", "media", "object", "object_subrequest", "other", "script", "stylesheet", "sub_frame", "websocket", "xml_dtd", "xmlhttprequest", "xslt"];
@@ -269,14 +271,6 @@ function replaceOldURLs(url) {
 }
 
 /**
- * Load local saved data, if the browser is offline or
- * some other network trouble.
- */
-function loadOldDataFromStore() {
-    localDataHash = storage.dataHash;
-}
-
-/**
  * Save the hash status to the local storage (RAM).
  * The status can have the following values:
  *  1 "up to date"
@@ -306,5 +300,39 @@ function storeHashStatus(status_code) {
     storage.hashStatus = status_code;
 }
 
-// Start storage and ClearURLs
-genesis();
+/**
+ * Take over what the service worker of the other window mode has saved.
+ */
+browser.storage.onChanged.addListener(async (changes, area) => {
+    if (area !== "local") return;
+
+    await ready;
+    for (const [key, {newValue}] of Object.entries(changes)) {
+        if (key === "networkRules" || newValue === undefined || RECORDS.includes(key) ||
+            JSON.stringify(newValue) === JSON.stringify(storageDataAsString(key))) continue;
+
+        setData(key, newValue);
+        if (key === "ClearURLsData") start();
+    }
+});
+
+// Start storage and ClearURLs. Every event waits for this.
+const ready = genesis().catch(handleError);
+
+/**
+ * After a start of the browser, an installation or an update.
+ */
+async function handleStartup() {
+    await ready;
+    changeIcon();
+    setBadgedStatus();
+    await updateContextMenu();
+    await updateNetworkRules();
+    await checkForNewRules();
+}
+
+browser.runtime.onInstalled.addListener(handleStartup);
+browser.runtime.onStartup.addListener(handleStartup);
+
+// The browser can stay open for days.
+ready.then(checkForNewRulesIfDue);

@@ -30,7 +30,6 @@ var badgedStatus;
 var hashStatus;
 var loggingStatus;
 var statisticsStatus;
-var currentURL;
 
 /**
 * Initialize the UI.
@@ -222,7 +221,6 @@ function resetGlobalCounter(){
         .then(() => loadData("hashStatus"))
         .then(() => loadData("loggingStatus"))
         .then(() => loadData("statisticsStatus"))
-        .then(() => loadData("getCurrentURL", "currentURL"))
         .then(() => {
             init();
             document.getElementById('reset_counter_btn').onclick = resetGlobalCounter;

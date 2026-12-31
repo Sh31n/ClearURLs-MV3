@@ -15,13 +15,13 @@ test('Google OAuth is excluded by real providers and history stays untouched', a
   assert.equal(addon.history(url).length, 0);
 });
 
-test('real tracking removal reaches webRequest and the history script', async () => {
+test('real tracking removal reaches the request observer and the history script', async () => {
   const addon = await loadAddon();
   const input = 'https://example.com/?utm_source=x&id=42';
   const output = 'https://example.com/?id=42';
   assert.equal(addon.clean(input), output);
   assert.deepEqual(addon.request(input), { redirectUrl: output });
-  assert.match(addon.history(input)[0].code, /id=42/);
+  assert.deepEqual(Array.from(addon.history(input)[0].args), [input, output]);
 });
 
 test('referral marketing can be turned off and back on without reloading providers', async () => {
@@ -67,7 +67,7 @@ test('legitimate exceptions and domain blocking survive inherited helpers', asyn
     block: { urlPattern: '^https://blocked.test/', completeProvider: true },
     clean: { urlPattern: '^https://example.test/', rules: ['utm_source'], exceptions: ['/keep\\?'] },
   } } });
-  assert.deepEqual(addon.request('https://blocked.test/?next=getOrDefault'), { redirectUrl: 'javascript:void(0)' });
+  assert.deepEqual(addon.request('https://blocked.test/?next=getOrDefault'), { cancel: true });
   const exception = 'https://example.test/keep?utm_source=x';
   assert.equal(addon.clean(exception), exception);
   assert.equal(addon.clean('https://example.test/clean?utm_source=x'), 'https://example.test/clean');

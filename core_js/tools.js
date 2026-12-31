@@ -61,21 +61,12 @@ function translate(string, ...placeholders) {
 }
 
 /**
- * Reloads the extension.
- */
-function reload() {
-    browser.runtime.reload();
-}
-
-/**
  * Check if it is an android device.
  * @return bool
  */
 async function checkOSAndroid() {
     if (os === undefined || os === null || os === "") {
-        await chrome.runtime.getPlatformInfo(function (info) {
-            os = info.os;
-        });
+        os = (await browser.runtime.getPlatformInfo()).os;
     }
 
     return os === "android";
@@ -139,14 +130,6 @@ function urlWithoutParamsAndHash(url) {
 }
 
 /**
- * Load local saved data, if the browser is offline or
- * some other network trouble.
- */
-function loadOldDataFromStore() {
-    localDataHash = storage.dataHash;
-}
-
-/**
  * Increase by {number} the total counter
  * @param  {int} number
  */
@@ -174,9 +157,9 @@ function changeIcon() {
     checkOSAndroid().then((res) => {
         if (!res) {
             if (storage.globalStatus) {
-                browser.browserAction.setIcon({path: "img/clearurls_128x128.png"}).catch(handleError);
+                browser.action.setIcon({path: "/img/clearurls_128x128.png"}).catch(handleError);
             } else {
-                browser.browserAction.setIcon({path: "img/clearurls_gray_128x128.png"}).catch(handleError);
+                browser.action.setIcon({path: "/img/clearurls_gray_128x128.png"}).catch(handleError);
             }
         }
     });
@@ -193,26 +176,18 @@ function setBadgedStatus() {
             let color = storage.badged_color;
             if (storage.badged_color.charAt(0) !== '#')
                 color = '#' + storage.badged_color;
-            browser.browserAction.setBadgeBackgroundColor({
+            browser.action.setBadgeBackgroundColor({
                 'color': color
             }).catch(handleError);
 
             // Works only in Firefox: https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/browserAction/setBadgeTextColor#Browser_compatibility
             if (getBrowser() === "Firefox") {
-                browser.browserAction.setBadgeTextColor({
+                browser.action.setBadgeTextColor({
                     color: "#FFFFFF"
                 }).catch(handleError);
             }
         }
     });
-}
-
-/**
- * Returns the current URL.
- * @return {String} [description]
- */
-function getCurrentURL() {
-    return currentURL;
 }
 
 /**
@@ -262,7 +237,7 @@ function pushToLog(beforeProcessing, afterProcessing, rule) {
  * Checks if the storage is available.
  */
 function isStorageAvailable() {
-    return storage.ClearURLsData.length !== 0;
+    return Boolean(storage.ClearURLsData && storage.ClearURLsData.providers);
 }
 
 /**
@@ -280,15 +255,6 @@ async function sha256(message) {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
 
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * Generates a non-secure random ASCII string of length {@code len}.
- * 
- * @returns non-secure random ASCII
- */
-function randomASCII(len) {
-    return [...Array(len)].map(() => (~~(Math.random() * 36)).toString(36)).join('');
 }
 
 /**

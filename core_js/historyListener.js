@@ -16,41 +16,61 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*jshint esversion: 6 */
+/*jshint esversion: 11 */
 /*
-* This script is responsible for listen on history changes.
-* This technique is often used to inject tracking code into the location bar,
-* because all feature events will use the updated URL.
+* This script is responsible for the address of pages that are already open.
+*
+* - Listen on history changes. This technique is often used to inject tracking code into
+*   the location bar, because all feature events will use the updated URL.
+* - Clean what the network rules cannot reach: the part behind "#", which is never sent,
+*   and unusual spellings of a parameter.
 */
 
-function historyListenerStart() {
-    if(storage.historyListenerEnabled) {
-        browser.webNavigation.onHistoryStateUpdated.addListener(historyCleaner);
+/**
+ * Runs in the page.
+ */
+function replaceAddress(urlBefore, urlAfter) {
+    // Another navigation may have happened while this script was queued.
+    if (location.href === urlBefore) {
+        history.replaceState(history.state, "", urlAfter);
     }
 }
 
 /**
-* Function that is triggered on history changes. Injects script into page
+* Function that is triggered on history changes and new pages. Injects script into page
 * to clean links that were pushed to the history stack with the
 * history.replaceState method.
-* @param  {state object} details The state object is a JavaScript object
-* which is associated with the new history entry created by replaceState()
+* @param  {Object} details The details of the webNavigation event
 */
 function historyCleaner(details) {
-    if(storage.globalStatus) {
-        const urlBefore = details.url;
-        const urlAfter = pureCleaning(details.url);
+    if (!storage.globalStatus || !/^https?:/.test(details.url)) return;
 
-        if(urlBefore !== urlAfter) {
-            browser.tabs.executeScript(details.tabId, {
-                frameId: details.frameId,
-                // Another navigation may have happened while this script was queued.
-                code: 'if(location.href==='+JSON.stringify(urlBefore)+'){' +
-                    'history.replaceState(history.state,"",'+JSON.stringify(urlAfter)+');}'
-            }).then(() => {}, onError);
-        }
-    }
+    const urlBefore = details.url;
+    const urlAfter = cleanFields(urlBefore, true);
+    if (urlBefore === urlAfter || new URL(urlBefore).origin !== new URL(urlAfter).origin) return;
+
+    // Once more for the log and the statistics.
+    cleanFields(urlBefore);
+
+    const target = {tabId: details.tabId};
+    if (details.documentId) target.documentIds = [details.documentId];
+    else target.frameIds = [details.frameId];
+
+    browser.scripting.executeScript({
+        target, injectImmediately: true, func: replaceAddress, args: [urlBefore, urlAfter]
+    }).catch(onError);
 }
+
+browser.webNavigation.onHistoryStateUpdated.addListener(async details => {
+    await ready;
+    if (storage.historyListenerEnabled) historyCleaner(details);
+});
+
+browser.webNavigation.onCommitted.addListener(async details => {
+    await ready;
+    if (details.frameId === 0) handlePageCommitted(details.tabId, details.url);
+    if (storage.types.includes(details.frameId === 0 ? "main_frame" : "sub_frame")) historyCleaner(details);
+});
 
 function onError(error) {
     console.log(`[ClearURLs] Error: ${error}`);

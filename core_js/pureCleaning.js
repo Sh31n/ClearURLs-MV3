@@ -16,31 +16,40 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*jshint esversion: 6 */
+/*jshint esversion: 11 */
 
 /**
  * Cleans given URLs. Also do automatic redirection.
  *
  * @param  {String} url     url as string
  * @param {boolean} quiet   if the action should be displayed in log and statistics
+ * @param {Object} options  see removeFieldsFormURL
  * @return {String}         cleaned URL
  */
-function pureCleaning(url, quiet = false) {
+function pureCleaning(url, quiet = false, options = {}) {
     let before = url;
     let after = url;
+    let rounds = 0;
 
     do {
         before = after;
-        after = _cleaning(before, quiet);
-    } while (after !== before); // do recursive cleaning
+        after = _cleaning(before, quiet, options);
+    } while (after !== before && ++rounds < 100); // do recursive cleaning
 
     return after;
 }
 
 /**
+ * Cleans the fields of a URL that is already open, without following redirections.
+ */
+function cleanFields(url, quiet = false) {
+    return pureCleaning(url, quiet, {followRedirects: false, blockDomains: false});
+}
+
+/**
  * Internal function to clean the given URL.
  */
-function _cleaning(url, quiet = false) {
+function _cleaning(url, quiet = false, options = {}) {
     let cleanURL = url;
     const URLbeforeReplaceCount = countFields(url);
 
@@ -58,7 +67,7 @@ function _cleaning(url, quiet = false) {
         };
 
         if (providers[i].matchURL(cleanURL)) {
-            result = removeFieldsFormURL(providers[i], cleanURL, quiet);
+            result = removeFieldsFormURL(providers[i], cleanURL, quiet, null, options);
             cleanURL = result.url;
         }
 

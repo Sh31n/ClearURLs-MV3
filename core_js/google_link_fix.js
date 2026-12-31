@@ -24,47 +24,11 @@
 (function (window) {
     "use strict";
 
-    function injectFunction() {
-        let ele = document.createElement('script');
-        ele.type = 'text/javascript';
-        ele.textContent = `
-            (function() {
-                "use strict";
-                
-                ${hookRwtProperty.toString()}
-
-                const rwtDescriptor = Object.getOwnPropertyDescriptor(window, 'rwt');
-                if (!('rwt' in window) || (rwtDescriptor && rwtDescriptor.configurable)) {
-                    hookRwtProperty();
-                }
-            })();
-        `;
-
-        let s = document.getElementsByTagName('script')[0];
-        if (s !== undefined) {
-            s.parentNode.insertBefore(ele, s);
-        }
-    }
-
-    function hookRwtProperty() {        
-        try {
-            Object.defineProperty(window, 'rwt', {
-                configurable: false,
-                writable: false,
-                value: function() { return true; }
-            });
-        } catch (e) {
-            console.debug('ClearURLs: Failed to hook rwt property', e);
-        }
-    }
-
     /*
     * The main entry
     */
     function main()
     {
-        injectFunction();
-
         document.addEventListener('mouseover', function (event) {
             let a = event.target, depth = 1;
 

@@ -16,12 +16,16 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*jshint esversion: 6 */
+/*jshint esversion: 11 */
 /*
 * This script is responsible for setting the badged.
 */
 
-let badges = {};
+// Counter of each tab. The service worker can be stopped at any time, the browser keeps the text of the badge.
+const badges = new Map();
+
+// What was cleaned in the address of a page that is still loading.
+const pendingBadges = new Map();
 
 /**
  * Increases the badged by one.
@@ -29,49 +33,45 @@ let badges = {};
 function increaseBadged(quiet = false, request) {
     if (!quiet) increaseCleanedCounter();
 
-    if(request === null) return;
+    if (quiet || request === null || request.tabId === -1) return;
 
     const tabId = request.tabId;
-    const url = request.url;
-
-    if(tabId === -1) return;
-
-    if (badges[tabId] == null) {
-        badges[tabId] = {
-            counter: 1,
-            lastURL: url
-        };
-    } else {
-        badges[tabId].counter += 1;
+    if (request.type === "main_frame") {
+        pendingBadges.set(tabId, (pendingBadges.get(tabId) || 0) + 1);
+        return;
     }
 
-    checkOSAndroid().then((res) => {
-        if (!res) {
-            if (storage.badgedStatus && !quiet) {
-                browser.browserAction.setBadgeText({text: (badges[tabId]).counter.toString(), tabId: tabId}).catch(handleError);
-            } else {
-                browser.browserAction.setBadgeText({text: "", tabId: tabId}).catch(handleError);
-            }
-        }
-    });
+    changeBadge(tabId, count => count + 1);
 }
 
 /**
- * Call by each tab is updated.
- * And if url has changed.
+ * Change the counter of a tab, one change after the other.
  */
-function handleUpdated(tabId, changeInfo, tabInfo) {
-    if(!badges[tabId] || !changeInfo.url) return;
+function changeBadge(tabId, change) {
+    const previous = badges.get(tabId) || browser.action.getBadgeText({tabId}).then(text => Number(text) || 0);
 
-    if (badges[tabId].lastURL !== changeInfo.url) {
-        badges[tabId] = {
-            counter: 0,
-            lastURL: tabInfo.url
-        };
-    }
+    badges.set(tabId, previous.then(async count => {
+        const next = change(count);
+        const text = storage.badgedStatus && next > 0 ? next.toString() : "";
+        await browser.action.setBadgeText({text, tabId});
+        return next;
+    }).catch(() => 0)); // the tab was closed
 }
 
 /**
- * Call by each tab is updated.
+ * A new page was opened in a tab: the browser has removed the old badge.
  */
-browser.tabs.onUpdated.addListener(handleUpdated);
+function handlePageCommitted(tabId, url) {
+    // The page that follows a redirection only passes on, see redirect.js.
+    if (url.startsWith(browser.runtime.getURL("html/redirect.html"))) return;
+
+    const count = pendingBadges.get(tabId) || 0;
+    pendingBadges.delete(tabId);
+    badges.delete(tabId);
+    if (count) changeBadge(tabId, () => count);
+}
+
+browser.tabs.onRemoved.addListener(tabId => {
+    badges.delete(tabId);
+    pendingBadges.delete(tabId);
+});

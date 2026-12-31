@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createContext } = require('./helpers/addon.cjs');
 
 const addonRoot = path.resolve(__dirname, '..');
 const providerData = {
@@ -17,40 +18,21 @@ const providerData = {
 };
 
 function makeProviderContext(rulesData = providerData) {
-  const scripts = [];
-  const context = vm.createContext({
-    URL, TextEncoder, scripts,
-    storage: { dataHash: 'test-hash', globalStatus: true },
-    fetch: async () => ({ status: 200, text: async () => 'test-hash' }),
-    chrome: { runtime: { getPlatformInfo(callback) { callback({ os: 'linux' }); } } },
-    browser: {
-      webRequest: { onBeforeRequest: { addListener() {} } },
-      tabs: {
-        onUpdated: { addListener() {} },
-        executeScript(tabId, details) { scripts.push({ tabId, ...details }); return Promise.resolve(); },
-      },
-    },
-    getData: () => [],
-    storeHashStatus() {},
-    saveOnDisk() {},
-  });
-
-  for (const file of ['core_js/utils/Multimap.js', 'core_js/utils/URLHashParams.js',
-    'core_js/utils/decodeRedirectTarget.js', 'core_js/tools.js', 'core_js/badgedHandler.js',
-    'core_js/historyListener.js']) {
-    vm.runInContext(fs.readFileSync(path.join(addonRoot, file), 'utf8'), context);
-  }
-  vm.runInContext(fs.readFileSync(path.join(addonRoot, 'clearurls.js'), 'utf8'), context);
-  vm.runInContext(fs.readFileSync(path.join(addonRoot, 'core_js/pureCleaning.js'), 'utf8'), context);
+  const { context, scripts } = createContext();
+  context.scripts = scripts;
   vm.runInContext(`
     Object.prototype.getOrDefault = function (key, defaultValue) {
       return this[key] === undefined ? defaultValue : this[key];
     };
     storage.ClearURLsData = JSON.parse(${JSON.stringify(JSON.stringify(rulesData))});
+    start();
   `, context);
-  vm.runInContext('start()', context);
-
   return context;
+}
+
+// The browser runs the function in the page.
+function runInPage(script, page) {
+  vm.runInNewContext(`(${script.func})(...${JSON.stringify(script.args)})`, page);
 }
 
 test('provider keys exclude enumerable Object.prototype helpers', () => {
@@ -143,7 +125,7 @@ test('a real rule change still reaches the history script and preserves navigati
   const state = { route: 42 };
   const history = { state, replaceState(value, title, url) { this.state = value; this.url = url; } };
   const location = { href: url };
-  vm.runInNewContext(context.scripts[0].code, { history, location });
+  runInPage(context.scripts[0], { history, location });
   assert.equal(history.url, 'https://example.test/?id=42');
   assert.strictEqual(history.state, state);
 });
@@ -163,7 +145,7 @@ test('a delayed history script does not overwrite a newer navigation', async () 
     replaceState() { replaceCalls++; },
   };
   const location = { href: history.url };
-  vm.runInNewContext(context.scripts[0].code, { history, location });
+  runInPage(context.scripts[0], { history, location });
 
   assert.equal(replaceCalls, 0);
   assert.equal(history.url, 'https://example.test/newer');

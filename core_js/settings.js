@@ -72,7 +72,7 @@ function reset() {
     browser.runtime.sendMessage({
         function: "reload",
         params: []
-    }).then(handleResponse, handleError);
+    }).then(() => location.reload(), handleError);
 }
 
 /**
@@ -95,7 +95,8 @@ function save() {
         .then(() => browser.runtime.sendMessage({
             function: "reload",
             params: []
-        }), handleError);
+        }), handleError)
+        .then(() => location.reload());
 }
 
 /**

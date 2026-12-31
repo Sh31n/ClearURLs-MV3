@@ -24,26 +24,10 @@
 (function (window) {
     "use strict";
 
-    function injectFunction() {
-        let ele = document.createElement('script');
-        let s = document.getElementsByTagName('script')[0];
-
-        ele.type = 'text/javascript';
-        ele.textContent = "Object.defineProperty(window, '_borschik', {" +
-            "    value: function() { return false; }," +
-            "    writable: false," +
-            "    configurable: false" +
-            "});";
-
-        s.parentNode.insertBefore(ele, s);
-    }
-
     /*
     * The main entry
     */
     function main() {
-        injectFunction();
-
         document.addEventListener('mouseover', function (event) {
             let a = event.target, depth = 1;
 

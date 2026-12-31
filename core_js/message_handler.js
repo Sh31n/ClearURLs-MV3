@@ -1,42 +1,108 @@
 /*
- * ClearURLs
- * Copyright (c) 2017-2025 Kevin Röbert
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+* ClearURLs
+* Copyright (c) 2017-2025 Kevin Röbert
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU Lesser General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+* GNU Lesser General Public License for more details.
+*
+* You should have received a copy of the GNU Lesser General Public License
+* along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*jshint esversion: 11 */
+/*
+ * This script is responsible for the communication between background and the pages of the add-on.
  */
 
-/*jshint esversion: 6 */
-/*
- * This script is responsible for the communication between background and content_scripts.
- */
+// Settings that change the network rules.
+const NETWORK_SETTINGS = ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
+    "domainBlocking", "referralMarketing"];
+
+const messageFunctions = {
+    getData,
+    getBrowser,
+    storageAsJSON,
+    changeIcon,
+    setBadgedStatus,
+    saveOnExit,
+
+    pureCleaning(url) {
+        try {
+            return pureCleaning(url);
+        } catch (error) {
+            return url; // not a URL
+        }
+    },
+
+    async setData(key, value) {
+        setData(key, value);
+        // The service worker can be stopped at any time, so nothing stays only in the RAM.
+        if (key in storage) saveOnDisk([key]);
+
+        if (key === "contextMenuEnabled") await updateContextMenu();
+        if (key === "globalStatus") changeIcon();
+        if (key === "ClearURLsData") start();
+        if (NETWORK_SETTINGS.includes(key) || key === "ClearURLsData") await updateNetworkRules();
+    },
+
+    async initSettings() {
+        initSettings();
+        await loadBundledRules();
+        start();
+        saveOnExit();
+    },
+
+    /**
+     * Apply everything again and look for new rules.
+     */
+    async reload() {
+        changeIcon();
+        setBadgedStatus();
+        await updateContextMenu();
+        await updateNetworkRules();
+        await checkForNewRules();
+    }
+};
+
+let messageQueue = ready;
 
 /**
- * [handleMessage description]
+ * Only the pages of the add-on can send messages here.
+ * They are answered in the order in which they arrive.
+ *
  * @param  request      The message itself. This is a JSON-ifiable object.
  * @param  sender       A runtime.MessageSender object representing the sender of the message.
- * @param  sendResponse A function to call, at most once, to send a response to the message. The function takes a single argument, which may be any JSON-ifiable object. This argument is passed back to the message sender.
+ * @param  sendResponse A function to call, at most once, to send a response to the message.
  */
-function handleMessage(request, sender, sendResponse)
-{
-    let fn = window[request.function];
+function handleMessage(request, sender, sendResponse) {
+    if (sender.id !== browser.runtime.id) return;
 
-    if(typeof fn === "function")
-    {
-        let response = fn.apply(null, request.params);
-
-        return Promise.resolve({response});
+    if (request.function === "resolveRedirect" && sender.tab) {
+        // Does not wait for the others, a page is loading.
+        ready.then(() => resolveRedirect(request.params[0], sender.tab.id))
+            .then(response => sendResponse({response}), error => {
+                handleError(error);
+                sendResponse({});
+            });
+        return true;
     }
+
+    if (!Object.prototype.hasOwnProperty.call(messageFunctions, request.function)) return;
+
+    messageQueue = messageQueue
+        .then(() => messageFunctions[request.function](...(request.params || [])))
+        .then(response => sendResponse({response}), error => {
+            handleError(error);
+            sendResponse({});
+        });
+    return true;
 }
 
 browser.runtime.onMessage.addListener(handleMessage);

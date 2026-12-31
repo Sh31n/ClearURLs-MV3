@@ -47,16 +47,15 @@ async function assertCases(t, cases) {
 }
 
 function assertRedirectPaths(instance, providerName, url, expected, destination) {
-  const updates = [];
-  instance.context.browser.tabs.update = async (tabId, { url }) => updates.push({ tabId, url });
   const rule = provider(instance, providerName).getRedirection(url);
   const cleaned = instance.clean(url);
   const request = instance.request(url);
-  const navigation = instance.request(url, 'main_frame');
+  // Only pages are sent to the target, see core_js/rule_compiler.js.
+  const image = instance.request(url, 'image');
   if (destination) {
     for (const [path, target] of [
       ['rule selection', rule], ['manual cleaning', cleaned],
-      ['redirectUrl', request.redirectUrl], ['tabs.update', updates[0]?.url],
+      ['redirectUrl', request.redirectUrl],
     ]) {
       const parsed = new URL(target);
       assert.equal(parsed.hostname, destination.hostname, `${path}: destination host`);
@@ -66,8 +65,7 @@ function assertRedirectPaths(instance, providerName, url, expected, destination)
   assert.equal(rule, expected);
   assert.equal(cleaned, expected ?? url);
   assert.deepEqual(request, expected === null ? {} : { redirectUrl: expected });
-  assert.deepEqual(navigation, expected === null ? {} : { cancel: true });
-  assert.deepEqual(updates, expected === null ? [] : [{ tabId: 1, url: expected }]);
+  assert.deepEqual(image, {});
   return rule;
 }
 
