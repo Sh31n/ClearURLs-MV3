@@ -307,6 +307,200 @@ const groups = {
     });
     await check('no errors in the pages of the add-on', async () => assert.deepEqual(errors, []));
   },
+
+  async additions(b) {
+    const page = await b.context.newPage();
+    const open = async url => { b.requests.length = 0; await page.goto(url).catch(() => {}); };
+    const served = async url => { await open(url); return b.requests.map(r => r.url); };
+
+    await check('number of rules', async () => {
+      const [all, regex] = await b.run(async () => { const r = await chrome.declarativeNetRequest.getDynamicRules(); return [r.length, r.filter(x => x.condition.regexFilter).length]; });
+      console.log(`     ${all} rules, ${regex} of them with a regular expression`);
+      assert.ok(regex > 400 && regex < 700);
+    });
+    await check('signed URLs arrive as they are, for pages and files', async () => {
+      const signed = 'https://a.example/f?mtm_aa=1&mtm_bb=2&X-Goog-Signature=ab&mtm_zz=3';
+      assert.deepEqual(await served(signed + '#utm_source=4'), [signed]);
+      await sleep(400);
+      assert.equal(page.url(), signed + '#utm_source=4');
+      assert.equal(await page.evaluate(url => fetch(url).then(r => r.url), signed), signed);
+      assert.deepEqual(await served('https://a.example/f?mtm_zz=1&sig='), ['https://a.example/f?sig=']);
+    });
+    await check('signed URLs: a blocked domain stays blocked, a wrapper is opened', async () => {
+      await open('https://test.clearurls.xyz/void/block.svg?sig=1');
+      assert.match(page.url(), /siteBlockedAlert/);
+      await open('https://www.google.com/url?q=https%3A%2F%2Fb.example%2Fs%3Fsig%3D1%26mtm_zz%3D2&sig=3');
+      await page.waitForURL('https://b.example/s?sig=1&mtm_zz=2');
+    });
+    await check('extra rules and exceptions', async () => {
+      assert.deepEqual(await served('https://a.example/?ttclid=1&gad_source=2&hsa_kw=3&id=4'), ['https://a.example/?id=4']);
+      assert.deepEqual(await served('https://www.trendyol.com/p?merchantId=1&tyutm_source=2&adjust_t=3'), ['https://www.trendyol.com/p?merchantId=1']);
+      assert.deepEqual(await served('https://x.com/a/status/1?s=20&t=ab&cxt=2'), ['https://x.com/a/status/1']);
+      for (const url of ['https://www.facebook.com/download/1/a.pdf?av=1&eav=2&paipv=0&hash=4', 'https://www.amazon.sa/spr/returns/contract/1?ref_=orc',
+        'https://www.ssa.gov/myaccount?utm_source=de&utm_medium=sms']) assert.deepEqual(await served(url), [url]);
+    });
+    await check('a server that adds a needed parameter again: the page opens', async () => {
+      await open('https://www.ssa.gov/myaccount');
+      assert.equal(page.url(), 'https://www.ssa.gov/myaccount?utm_source=again');
+      assert.equal(b.requests.length, 2);
+    });
+    await check('redirect page: right after a page without a target the next wrapper is opened', async () => {
+      for (let i = 0; i < 12; i++) {
+        await open('https://www.google.com/url?q=https%3A%2F%2F&n=' + i);
+        await page.waitForURL(url => url.protocol === 'https:');
+        await open('https://l.facebook.com/l.php?u=https%3A%2F%2Fb.example%2Fn' + i);
+        await page.waitForURL('https://b.example/n' + i);
+      }
+    });
+    await check('redirect page: special characters in a URL without a target', async () => {
+      for (const url of ['https://www.google.com/url?q=zz|', 'https://www.google.com/url?q=zz*^|a$', 'https://www.google.com/url?q=' + 'z'.repeat(6000)]) {
+        await open(url);
+        await page.waitForURL(url, { timeout: 4000 });
+        assert.deepEqual(b.requests.map(r => r.url), [url]);
+      }
+    });
+    await check('redirect page: a second try after an error', async () => {
+      await b.run(() => { self.realResolve = resolveRedirect; let n = 0; resolveRedirect = (...args) => n++ ? self.realResolve(...args) : Promise.reject('test'); });
+      await open('https://l.facebook.com/l.php?u=https%3A%2F%2Fb.example%2Fagain');
+      await page.waitForURL('https://b.example/again', { timeout: 4000 });
+    });
+    await check('redirect page: a link if the worker never answers', async () => {
+      await b.run(() => { resolveRedirect = () => new Promise(() => {}); });
+      const url = 'https://l.facebook.com/l.php?u=https%3A%2F%2Fb.example%2F%3Ca%3E&x="<img src=1>';
+      await open(url);
+      await page.waitForSelector('#link', { state: 'visible', timeout: 6000 });
+      const href = await page.getAttribute('#link', 'href');
+      assert.equal(href, new URL(url).href);
+      assert.equal(await page.textContent('#link'), href);
+      assert.notEqual(await page.textContent('#message'), '');
+      if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/redirect.png' });
+      assert.equal(b.requests.length, 0);
+      await page.click('#link');
+      await page.waitForURL(href);
+      await b.run(() => { resolveRedirect = self.realResolve; });
+      await until(() => b.run(async () => (await chrome.declarativeNetRequest.getSessionRules()).length), 0);
+    });
+  },
+
+  async sites(b) {
+    await b.send('getBrowser');
+    const id = new URL(b.ui.url()).host;
+    const page = await b.context.newPage();
+    const load = async (url, wanted) => { b.requests.length = 0; await page.goto(url).catch(() => {}); if (wanted) await until(() => b.requests.map(r => r.url).sort(), [...wanted].sort()); return b.requests.map(r => r.url); };
+    const counters = () => b.run(() => [storage.totalCounter, storage.cleanedCounter]);
+    const popupFor = async url => {
+      const popup = await b.context.newPage();
+      await popup.addInitScript(url => { chrome.tabs.query = async () => [{ url }]; }, url);
+      await popup.goto(`chrome-extension://${id}/html/popup.html`);
+      await popup.waitForFunction(() => document.getElementById('configs_switch_site').textContent);
+      await sleep(300);
+      return popup;
+    };
+    const toggle = async (popup, sites) => { await popup.evaluate(() => document.getElementById('siteStatus').click()); await until(() => storage(b, 'disabledSites'), sites); await b.send('getBrowser'); };
+    const ON = ['https://www.off.example/page?id=1', 'https://cdn.example/i', 'https://frame.example/f', 'https://deep.example/d'];
+    const OFF = ['https://www.off.example/page?mtm_zz=1&id=1', 'https://cdn.example/i?mtm_zz=1', 'https://frame.example/f?mtm_zz=1', 'https://deep.example/d?mtm_zz=1'];
+
+    await check('popup: the switch is hidden without a site', async () => {
+      const popup = await popupFor('chrome://extensions/');
+      assert.equal(await popup.isVisible('#site_section'), false);
+      await popup.close();
+    });
+    await check('popup: switches the site of the page off, with everything it loads', async () => {
+      await load(OFF[0], ON);
+      const popup = await popupFor(OFF[0]);
+      assert.equal(await popup.textContent('#site_name'), 'off.example');
+      assert.equal(await popup.isChecked('#siteStatus'), true);
+      await toggle(popup, ['off.example']);
+      await until(() => popup.isChecked('#siteStatus'), false);
+      await popup.setViewportSize({ width: 420, height: 700 });
+      if (process.env.SHOTS) await popup.screenshot({ path: process.env.SHOTS + '/popup-site.png' });
+      await popup.close();
+      await sleep(300);
+      const before = await counters();
+      await load(OFF[0], OFF);
+      await sleep(500);
+      assert.deepEqual(await counters(), before);
+      assert.equal(await badge(b, 'https://www.off.example/'), '');
+    });
+    await check('address bar, history, fragment, wrapper, blocked domain and ping stay alone on the site', async () => {
+      await load('https://off.example/a?MTM_ZZ=1#utm_source=1');
+      await sleep(400);
+      assert.equal(page.url(), 'https://off.example/a?MTM_ZZ=1#utm_source=1');
+      await page.evaluate(() => history.pushState(null, '', '/n?utm_source=1'));
+      await sleep(400);
+      assert.equal(page.url(), 'https://off.example/n?utm_source=1');
+      assert.equal(await page.evaluate(() => fetch('https://test.clearurls.xyz/void/block.svg').then(() => 'loaded', () => 'blocked')), 'loaded');
+      if (!process.env.CHROME) {
+        b.requests.length = 0;
+        await page.evaluate(() => navigator.sendBeacon('https://b.example/ping'));
+        await until(() => b.requests.length, 1);
+      }
+      await b.send('setSiteStatus', 'https://out.reddit.com/', false);
+      const wrapper = 'https://out.reddit.com/t3?url=https%3A%2F%2Fb.example%2F&mtm_zz=1';
+      assert.deepEqual(await load(wrapper), [wrapper]);
+      assert.equal(page.url(), wrapper);
+      await b.send('setSiteStatus', 'https://out.reddit.com/', true);
+      await load(wrapper);
+      await page.waitForURL('https://b.example/');
+    });
+    await check('frames of the page: history of a frame stays alone', async () => {
+      await load(OFF[0], OFF);
+      const frame = page.frames().find(f => f.url().startsWith('https://frame.example'));
+      await frame.evaluate(() => history.pushState(null, '', '/g?utm_source=1'));
+      await sleep(400);
+      assert.equal(frame.url(), 'https://frame.example/g?utm_source=1');
+    });
+    await check('other sites are still cleaned: links from the site, its files in other pages', async () => {
+      await load('https://off.example/start');
+      await page.evaluate(() => { document.body.innerHTML = '<a href="https://b.example/two?mtm_zz=1&a=1">x</a>'; });
+      await page.click('a');
+      await page.waitForURL('https://b.example/two?a=1');
+      assert.equal(await page.evaluate(() => fetch('https://off.example/api?mtm_zz=1').then(r => r.url)), 'https://off.example/api');
+      assert.deepEqual(await load('https://notoff.example/?mtm_zz=1'), ['https://notoff.example/']);
+    });
+    await check('it works after a stop of the service worker, and nothing is counted', async () => {
+      const session = await b.context.newCDPSession(b.ui);
+      await session.send('ServiceWorker.enable');
+      await load(OFF[0], OFF);
+      await sleep(3500); // until the counters are saved
+      const before = (await b.send('getData', 'cleanedCounter')).response;
+      await session.send('ServiceWorker.stopAllWorkers');
+      await sleep(400);
+      const frame = page.frames().find(f => f.url().startsWith('https://frame.example'));
+      assert.equal(await frame.evaluate(() => fetch('https://cdn.example/z?mtm_zz=1').then(r => r.url)), 'https://cdn.example/z?mtm_zz=1');
+      await sleep(600);
+      assert.equal((await b.send('getData', 'cleanedCounter')).response, before);
+    });
+    await check('settings: list, removal, export and import', async () => {
+      await b.send('setSiteStatus', 'http://192.168.1.5/', false);
+      await b.send('setSiteStatus', 'https://www.second.example/', false);
+      const settings = await b.context.newPage();
+      await settings.goto(`chrome-extension://${id}/html/settings.html`);
+      await settings.waitForSelector('#disabledSites li');
+      const names = () => settings.$$eval('#disabledSites li', list => list.map(li => li.lastChild.textContent));
+      await until(names, ['192.168.1.5', 'off.example', 'second.example']);
+      if (process.env.SHOTS) await settings.screenshot({ path: process.env.SHOTS + '/settings-sites.png', fullPage: true });
+      const exported = (await b.send('storageAsJSON')).response;
+      assert.deepEqual(exported.disabledSites, ['192.168.1.5', 'off.example', 'second.example']);
+      for (let left = 2; left >= 0; left--) { await settings.click('#disabledSites button'); await until(async () => (await names()).length, left); }
+      assert.equal(await settings.isVisible('#disabled_sites_empty'), true);
+      await b.send('getBrowser');
+      await load(OFF[0], ON);
+      const file = require('node:path').join(require('node:os').tmpdir(), `ClearURLs-sites-${process.pid}.conf`);
+      fs.writeFileSync(file, JSON.stringify({ disabledSites: [...exported.disabledSites, 'https://x y/', 7, '<b>'] }));
+      await Promise.all([settings.waitForEvent('load'), settings.setInputFiles('#importSettings', file)]);
+      fs.rmSync(file);
+      await until(names, ['192.168.1.5', 'off.example', 'second.example']);
+      await b.send('getBrowser');
+      await load(OFF[0], OFF);
+      const popup = await popupFor('https://deep.off.example/');
+      assert.equal(await popup.isChecked('#siteStatus'), false);
+      await toggle(popup, ['192.168.1.5', 'second.example']);
+      await popup.close();
+      await load(OFF[0], ON);
+      await settings.close();
+    });
+  },
 };
 
 (async () => {
@@ -315,6 +509,9 @@ const groups = {
     const b = await startBrowser({ page: (url, response) => {
       const to = url.startsWith('https://redirect.example/') && new URL(url).searchParams.get('to');
       if (to) { response.statusCode = 302; response.setHeader('location', to); return ''; }
+      if (url === 'https://www.ssa.gov/myaccount') { response.statusCode = 302; response.setHeader('location', url + '?utm_source=again'); return ''; }
+      if (url.startsWith('https://www.off.example/')) return '<!doctype html><title>test</title><body><img src="https://cdn.example/i?mtm_zz=1"><iframe src="https://frame.example/f?mtm_zz=1"></iframe>';
+      if (url.startsWith('https://frame.example/')) return '<!doctype html><title>test</title><body><img src="https://deep.example/d?mtm_zz=1">';
       return '<!doctype html><title>test</title><body>ok';
     } });
     try { await groups[name](b); } catch (error) { failed++; console.log('FAIL', name, error); }

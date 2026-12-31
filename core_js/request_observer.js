@@ -34,6 +34,13 @@ function observeRequest(request) {
     if (!storage.types.includes(request.type) && !storage.pingRequestTypes.includes(request.type)) return;
     if (!storage.statisticsStatus && !storage.badgedStatus && !storage.loggingStatus) return;
 
+    const isDisabled = isPartOfDisabledSite(request);
+    if (isDisabled === true) return;
+    if (isDisabled !== false) return isDisabled.then(result => result || countRequest(request));
+    countRequest(request);
+}
+
+function countRequest(request) {
     const finalUrl = observedRequests.get(request.requestId);
     if (finalUrl !== undefined) {
         if (finalUrl === request.url || finalUrl === getFinalUrl(request)) return;
@@ -73,7 +80,7 @@ browser.webRequest.onErrorOccurred.addListener(async request => {
     if (request.error !== "net::ERR_TOO_MANY_REDIRECTS" || request.tabId === -1) return;
 
     await ready;
-    if (!storage.globalStatus) return;
+    if (!storage.globalStatus || isSiteDisabled(request.url)) return;
     const url = cleanFields(request.url, true);
     if (url !== request.url) browser.tabs.update(request.tabId, {url}).catch(handleError);
 }, {urls: ["<all_urls>"], types: ["main_frame"]});
@@ -86,28 +93,18 @@ browser.webRequest.onErrorOccurred.addListener(async request => {
  * @return {String}         where to go on
  */
 async function resolveRedirect(url, tabId) {
-    for (const provider of storage.globalStatus ? providers : []) {
+    const isActive = storage.globalStatus && !isSiteDisabled(url);
+
+    for (const provider of isActive ? providers : []) {
         if (!provider.matchURL(url)) continue;
         const redirect = provider.getRedirection(url);
         if (redirect !== null && redirect !== url) return redirect;
     }
 
     // No usable target: open the URL itself, this time without the network rules.
-    const target = storage.globalStatus ? cleanFields(url, true) : url;
-    const id = await getBypassId();
-    await browser.declarativeNetRequest.updateSessionRules({
-        removeRuleIds: [id],
-        addRules: [{
-            id, priority: DNR_PRIORITY.bypass, action: {type: "allow"},
-            condition: {tabIds: [tabId], resourceTypes: ["main_frame"]}
-        }]
-    });
+    const target = isActive ? cleanFields(url, true) : url;
+    await browser.declarativeNetRequest.updateSessionRules(getBypass(target, tabId));
     return target;
-}
-
-async function getBypassId() {
-    const rules = await browser.declarativeNetRequest.getSessionRules();
-    return Math.max(0, ...rules.map(rule => rule.id)) + 1;
 }
 
 async function endBypass({tabId, frameId = 0, url = ""}) {

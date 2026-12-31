@@ -24,11 +24,14 @@
 * expression rules that match a request, only the one with the highest priority is used,
 * also when it changes nothing. Therefore the layers are, from top to bottom:
 *
+*   disabledSite  sites where the add-on is switched off, see disabled_sites.js
 *   ping          block pings
-*   bypass        one page load without the rules, see redirect.js
+*   bypass        one page load without the rules, see bypass.js
 *   local         leave local hosts alone
 *   etag          remove the ETag header
 *   redirect      open html/redirect.html, which decodes the target of a redirection
+*   signedBlock   domain blocking for the next layer
+*   signed        leave URLs with a signature alone
 *   globalSkip    exceptions of the global rules
 *   global        global rules. They only match if there is something to remove, and
 *                 the browser asks again after each removal
@@ -39,11 +42,15 @@
 *   zone          rules of single sites, the most specific URL pattern first
 */
 const DNR_PRIORITY = {
+    disabledSite: 9700,
     ping: 9500,
     bypass: 9000,
     local: 8500,
     etag: 8400,
     redirect: 8000,
+    signedBlockSkip: 6820,
+    signedBlock: 6810,
+    signed: 6800,
     globalSkipOwn: 6600,
     globalSkip: 6500,
     global: 6200,
@@ -324,6 +331,14 @@ function getQueryBase(pattern) {
 }
 
 /**
+ * Limit a URL pattern to signed URLs. A pattern that reaches into the query stays as it is.
+ */
+function asSigned(pattern) {
+    const base = getQueryBase(pattern);
+    return base === null ? withoutCaptures(pattern) : "^" + base + SIGNED_QUERY;
+}
+
+/**
  * Compile the loaded providers.
  *
  * @param {Object} options          the settings of the add-on
@@ -362,6 +377,22 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
             await add(priority, rule.regexFilter, substitute(rule.regexSubstitution), cleanedTypes, methods);
         }
     };
+
+    if (options.disabledSites?.length) {
+        const priority = DNR_PRIORITY.disabledSite;
+        rules.push({
+            // The page itself and everything in it, also in frames of other sites.
+            id: rules.length + 1, priority, action: {type: "allowAllRequests"},
+            condition: {requestDomains: options.disabledSites, resourceTypes: ["main_frame"]}
+        }, {
+            // Service workers of the site, and pages that were already open.
+            id: rules.length + 2, priority, action: {type: "allow"},
+            condition: {
+                initiatorDomains: options.disabledSites,
+                resourceTypes: DNR_RESOURCE_TYPES.filter(type => type !== "main_frame")
+            }
+        });
+    }
 
     if (options.pingBlocking && types.includes("ping")) {
         rules.push({
@@ -443,6 +474,8 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
         }
     }
 
+    await add(DNR_PRIORITY.signed, SIGNED_URL, allow);
+
     // Domain blocking
     for (const info of infos.filter(info => info.provider.isCaneling())) {
         const pattern = withoutCaptures(info.pattern);
@@ -454,6 +487,15 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
             await add(DNR_PRIORITY.block, pattern + ".*",
                 substitute(getURL("html/siteBlockedAlert.html") + "?source=\\0"), types.filter(type => type === "main_frame"));
             await add(DNR_PRIORITY.block, pattern, {type: "block"}, subTypes);
+
+
+            // The same once more for signed URLs, above the layer that leaves them alone.
+            for (const exception of info.provider.getExceptions()) {
+                await add(DNR_PRIORITY.signedBlockSkip, asSigned(exception), allow, types);
+            }
+            await add(DNR_PRIORITY.signedBlock, asSigned(info.pattern) + ".*",
+                substitute(getURL("html/siteBlockedAlert.html") + "?source=\\0"), types.filter(type => type === "main_frame"));
+            await add(DNR_PRIORITY.signedBlock, asSigned(info.pattern), {type: "block"}, subTypes);
         } else {
             // Without domain blocking all fields are removed.
             await add(DNR_PRIORITY.block, pattern + "[^?#]*\\?", {
@@ -540,16 +582,17 @@ function getSamplesOrNone(pattern) {
  */
 let networkRulesQueue = Promise.resolve();
 
+// Settings that change the network rules.
+const NETWORK_SETTINGS = ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
+    "domainBlocking", "referralMarketing", "disabledSites"];
+
 function updateNetworkRules() {
     networkRulesQueue = networkRulesQueue.then(async () => {
         const options = {};
-        for (const key of ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
-            "domainBlocking", "referralMarketing"]) {
-            options[key] = storage[key];
-        }
+        for (const key of NETWORK_SETTINGS) options[key] = storage[key];
 
         const signature = await sha256(JSON.stringify([browser.runtime.getManifest().version,
-            browser.runtime.getURL(""), options, storage.ClearURLsData]));
+            browser.runtime.getURL(""), options, EXTRA_RULES, storage.ClearURLsData]));
         const stored = await browser.storage.local.get("networkRules");
         if (stored.networkRules === signature) return;
 

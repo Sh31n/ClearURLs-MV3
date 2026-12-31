@@ -63,13 +63,14 @@ function historyCleaner(details) {
 
 browser.webNavigation.onHistoryStateUpdated.addListener(async details => {
     await ready;
-    if (storage.historyListenerEnabled) historyCleaner(details);
+    if (storage.historyListenerEnabled && !(await isPartOfDisabledSite(details))) historyCleaner(details);
 });
 
 browser.webNavigation.onCommitted.addListener(async details => {
     await ready;
     if (details.frameId === 0) handlePageCommitted(details.tabId, details.url);
-    if (storage.types.includes(details.frameId === 0 ? "main_frame" : "sub_frame")) historyCleaner(details);
+    if (storage.types.includes(details.frameId === 0 ? "main_frame" : "sub_frame") &&
+        !(await isPartOfDisabledSite(details))) historyCleaner(details);
 });
 
 function onError(error) {

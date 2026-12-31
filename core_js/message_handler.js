@@ -21,10 +21,6 @@
  * This script is responsible for the communication between background and the pages of the add-on.
  */
 
-// Settings that change the network rules.
-const NETWORK_SETTINGS = ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
-    "domainBlocking", "referralMarketing"];
-
 const messageFunctions = {
     getData,
     getBrowser,
@@ -32,6 +28,15 @@ const messageFunctions = {
     changeIcon,
     setBadgedStatus,
     saveOnExit,
+    getSiteStatus,
+
+    /**
+     * Switch the add-on on or off for the site of a page.
+     */
+    async setSiteStatus(url, enabled) {
+        await messageFunctions.setData("disabledSites", changeSite(url, enabled));
+        return getSiteStatus(url);
+    },
 
     pureCleaning(url) {
         try {

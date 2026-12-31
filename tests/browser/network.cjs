@@ -1,18 +1,20 @@
 // Compares the network rules in the browser with the original add-on: the same URL has to reach the server.
+// The original gets the extra rules of this version as part of its catalog. It does not know signed URLs.
 const { startBrowser } = require('./browser.cjs');
 const { loadOriginal } = require('../helpers/original.cjs');
 const { createContext } = require('../helpers/addon.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../../rules/data.minify.json'), 'utf8'));
+const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, '../../rules/data.minify.json'), 'utf8'));
+const { context: tools } = createContext({ extraRules: true });
+const catalog = JSON.parse(JSON.stringify({ providers: tools.withExtraRules(bundled.providers) }));
 const [part = 0, parts = 1] = (process.argv[2] || '0/1').split('/').map(Number);
 const TARGET = 'https://target.example/p%20q?a=1&b=2';
 
 (async () => {
   const original = await loadOriginal({ rules: catalog,
     settings: { domainBlocking: true, localHostsSkipping: true, types: ['xmlhttprequest', 'main_frame'] } });
-  const { context: tools } = createContext();
   const sample = pattern => Array.from(tools.getSamplesOrNone(pattern));
   const isURL = url => { try { const { hostname, protocol } = new URL(url); return /^http/.test(protocol) && /^[^.]/.test(hostname); } catch { return false; } };
 
@@ -47,6 +49,7 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
         put(isGlobal ? 'site' : 'valueless', add(base, `page&${field}=v&keep=1`));
       });
       for (const raw of provider.rawRules || []) for (const s of sample(raw)) put('raw', host + '/a' + s + (s.includes('?') ? '' : '?b=1'));
+      names.forEach((field, i) => { if (h === 0 && i % 5 === 0) put('signed', add(base, `${field}=v&utm_source=1&X-Amz-Signature=ab&z=1`)); });
       put('clean', add(base, 'a&b=&&c=%zz&d=%C3%A9&q=a%26b+c'));
     });
     for (const exception of provider.exceptions || []) {
@@ -68,10 +71,14 @@ const TARGET = 'https://target.example/p%20q?a=1&b=2';
         }
       }
     }
-    if (provider.completeProvider) for (const host of hosts) { put('block', host + '/a?b=1'); pages.set(host + '/a?b=1', name); }
+    if (provider.completeProvider) for (const host of hosts) { put('block', host + '/a?b=1'); put('block', host + '/a?b=1&sig=2'); pages.set(host + '/a?b=1', name); pages.set(host + '/a?b=1&sig=2', name); }
   });
 
   const expectedFetch = url => {
+    if (tools.isSignedURL(url)) {
+      const { cancel, redirectUrl } = original.request(url);
+      return cancel || redirectUrl === 'javascript:void(0)' ? 'blocked' : url;
+    }
     for (let i = 0; i < 100; i++) {
       const result = original.request(url);
       if (result.cancel || result.redirectUrl === 'javascript:void(0)') return 'blocked';

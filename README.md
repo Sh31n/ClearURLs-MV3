@@ -4,7 +4,7 @@
 
 An unofficial version of [ClearURLs](https://github.com/ClearURLs/Addon) by Kevin Röbert for Manifest V3, so that it runs in current Chrome and other Chromium browsers. It removes tracking elements from URLs. The original author is not involved in this version. For Firefox, use the original.
 
-It uses the same [rules](https://docs.clearurls.xyz) from the same server, and has the same popup, settings, log and cleaning tool.
+It uses the same [rules](https://docs.clearurls.xyz) from the same server, and has the same popup, settings, log and cleaning tool, plus a few [additions](#additions).
 
 ## Install
 
@@ -12,13 +12,19 @@ It uses the same [rules](https://docs.clearurls.xyz) from the same server, and h
 2. Open `chrome://extensions` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder.
 
-It needs Chromium 128 or later. It is not in the Chrome Web Store and does not update itself, only the ClearURLs rules do. To take over settings from the original, export them there and import the file here, then turn the original off.
+It needs Chromium 128 or later. It is not in the Chrome Web Store and does not update itself, only the ClearURLs rules do. For a new version, replace the files in the folder and press the reload button of the add-on on `chrome://extensions`; the settings stay. A restart of the browser alone is not enough. To take over settings from the original, export them there and import the file here, then turn the original off.
 
 ## How it works
 
-In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 430 at the moment, and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
+In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 510 at the moment (the browser allows 1000 of this kind), and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
 
-Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request.
+Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request. If the target does not open within a few seconds, the page shows the address as a link.
+
+## Additions
+
+- **Off for one site:** the switch "Filter on this site" in the popup. The settings list the sites and can remove them, and export and import include them. The site is the page in the address bar with its subdomains: its address is left alone, and so is everything the page loads, also from other hosts and in frames. Links to other sites are still cleaned, and files of the site in pages of other sites as well. Reload a page that was already open. The names of the sites are saved on your computer, also if the switch was used in an incognito window. The scripts that stop Google and Yandex from rewriting links keep running, the cleaning tool and "Copy clean link location" still clean.
+- **Signed URLs** (`sig`, `hmac` and names that end in `signature`, such as `X-Amz-Signature`) are left as they are, because every change would make them invalid. Redirections are still opened and blocked domains stay blocked.
+- **Extra rules** in `core_js/extra_rules.js`: click IDs of Google, TikTok, Yandex and others, parameters of Instagram, Threads, X, TikTok, YouTube, Trendyol, Hepsiburada and Temu, and exceptions for Facebook downloads, Amazon returns and the login of ssa.gov. They are added to the ClearURLs rules, also after those are updated. Another content blocker with its own list can still remove the same parameters.
 
 ## Differences from the original
 

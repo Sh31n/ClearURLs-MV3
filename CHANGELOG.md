@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.28.1 MV3] - 2026-12-31
+
+### Added
+- Switch in the popup to turn the add-on off for one site, with a list in the settings
+- URLs with a signature (`sig`, `hmac`, `...signature`) are left alone
+- Extra rules in `core_js/extra_rules.js`, which are merged with the ClearURLs rules
+- Exceptions for `facebook.com/download/`, Amazon `/spr/returns/` and `ssa.gov/myaccount`, which the rules broke
+
+### Changed
+- The page for redirections asks again if there is no answer, and then shows the address as a link
+
+### Fixed
+- After a redirection without a target, the next page in the same tab could open without being cleaned
+- Two such redirections at the same time could disturb each other
+
 ## [1.28.0 MV3] - 2026-12-31
 
 ClearURLs 1.28.0 for Manifest V3, for Chrome and other Chromium browsers (128 or later).

@@ -274,3 +274,20 @@ function urlSearchParamsToString(searchParams) {
 
     return rtn.join('&')
 }
+
+/**
+ * A URL with a signature is only valid as long as nothing in it is changed: sig, hmac and
+ * names that end in "signature", such as X-Amz-Signature. Used as a network rule as well,
+ * so it has to work with the raw URL.
+ */
+const SIGNED_QUERY = "\\?(?:[^#]*&)?(?:sig|hmac|[^&=#]*signature)=[^&#]";
+const SIGNED_URL = "^[^?#]*" + SIGNED_QUERY;
+const signedURLExpression = new RegExp(SIGNED_URL, "i");
+
+/**
+ * @param {String} url
+ * @return {boolean}
+ */
+function isSignedURL(url) {
+    return signedURLExpression.test(url);
+}

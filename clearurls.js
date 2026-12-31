@@ -131,6 +131,8 @@ function removeFieldsFormURL(provider, pureUrl, quiet = false, request = null,
         }
     }
 
+    if (isSignedURL(url)) return {"changes": false, "url": url, "cancel": false};
+
     /*
     * Apply raw rules to the URL.
     */
@@ -260,6 +262,7 @@ function createProviders() {
     prvKeys = [];
     regExpCache.clear();
     if (!data || !data.providers) return;
+    data = {providers: withExtraRules(data.providers)};
     getKeys(data.providers);
 
     for (let p = 0; p < prvKeys.length; p++) {

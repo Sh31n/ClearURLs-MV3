@@ -10,16 +10,16 @@ const readAddonSource = file => fs.readFileSync(path.join(addonRoot, file), 'utf
 
 const engineFiles = ['core_js/utils/Multimap.js', 'core_js/utils/URLHashParams.js',
   'core_js/utils/decodeRedirectTarget.js', 'external_js/ip-range-check.js', 'core_js/tools.js',
-  'core_js/badgedHandler.js', 'clearurls.js', 'core_js/pureCleaning.js', 'core_js/historyListener.js',
-  'core_js/rule_compiler.js'];
+  'core_js/badgedHandler.js', 'clearurls.js', 'core_js/pureCleaning.js', 'core_js/extra_rules.js',
+  'core_js/disabled_sites.js', 'core_js/historyListener.js', 'core_js/bypass.js', 'core_js/rule_compiler.js'];
 
-function createContext({ settings = {}, globals = {} } = {}) {
+function createContext({ settings = {}, globals = {}, extraRules = false } = {}) {
   const event = { addListener() {} };
   const scripts = [];
   const storage = {
     dataHash: 'fixture', globalStatus: true, historyListenerEnabled: true,
     statisticsStatus: false, loggingStatus: false, referralMarketing: true, badgedStatus: false,
-    localHostsSkipping: false, types: ['main_frame'], pingRequestTypes: [],
+    localHostsSkipping: false, disabledSites: [], types: ['main_frame'], pingRequestTypes: [],
     ...settings,
   };
   const context = vm.createContext({
@@ -38,22 +38,24 @@ function createContext({ settings = {}, globals = {} } = {}) {
     ...globals,
   });
   for (const file of engineFiles) vm.runInContext(readAddonSource(file), context, { filename: file });
+  // Most tests are about the catalog alone.
+  if (!extraRules) vm.runInContext('EXTRA_RULES.providers = {};', context);
   return { context, scripts };
 }
 
 async function loadAddon({
-  rules = catalog, settings = {}, pollute = false,
+  rules = catalog, settings = {}, pollute = false, extraRules = false,
   readSource, expectedProviderNames = Object.keys(rules.providers),
 } = {}) {
   // Older versions are Manifest V2.
   if (readSource) return loadOriginal({ rules, settings, pollute, readSource, expectedProviderNames });
 
-  const { context, scripts } = createContext({ settings });
+  const { context, scripts } = createContext({ settings, extraRules });
   if (pollute) vm.runInContext('Object.prototype.getOrDefault = function () {};', context);
   vm.runInContext(`storage.ClearURLsData = JSON.parse(${JSON.stringify(JSON.stringify(rules))}); start();`, context);
 
   const names = Array.from(vm.runInContext('providers.map(provider => provider.getName())', context));
-  assert.deepEqual(names, expectedProviderNames, 'load all expected providers');
+  if (!extraRules) assert.deepEqual(names, expectedProviderNames, 'load all expected providers');
   return {
     context, scripts, names,
     clean: url => context.pureCleaning(url, true),

@@ -386,5 +386,33 @@
     "context_menu_enabled_title": {
         "message": " ",
         "description": "not needed, only to prevent exceptions"
+    },
+    "popup_html_configs_switch_site": {
+        "message": "Filter on this site",
+        "description": "Switch in the popup for the site of the current page."
+    },
+    "popup_html_configs_switch_site_title": {
+        "message": "Turn this off if a site does not work, then reload the page. Subdomains and everything the page loads are included.",
+        "description": "Tooltip of the switch in the popup for the site of the current page."
+    },
+    "disabled_sites": {
+        "message": "Sites where ClearURLs is off",
+        "description": "Heading of the list in the settings."
+    },
+    "disabled_sites_empty": {
+        "message": "None. The switch in the popup adds the site of the current page.",
+        "description": "Shown in the settings if the list of sites is empty."
+    },
+    "disabled_sites_remove": {
+        "message": "Remove",
+        "description": "Button in the settings that removes a site from the list."
+    },
+    "redirect_html_target": {
+        "message": "The page has not opened yet. This is its address:",
+        "description": "Shown on the page for redirections if the target does not open by itself."
+    },
+    "redirect_html_original": {
+        "message": "The target could not be read. This link opens the original address, which can contain tracking:",
+        "description": "Shown on the page for redirections if the target is unknown."
     }
 }

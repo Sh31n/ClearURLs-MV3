@@ -47,6 +47,7 @@ const pickr = Pickr.create({
     pickr.on('init', () => {
         getData();
         setText();
+        showDisabledSites().catch(handleError);
         document.getElementById('reset_settings_btn').onclick = reset;
         document.getElementById('export_settings_btn').onclick = exportSettings;
         document.getElementById('importSettings').onchange = importSettings;
@@ -166,6 +167,33 @@ function getData() {
 }
 
 /**
+ * Show the sites where the add-on is off. The popup adds them, here they can be removed.
+ */
+async function showDisabledSites() {
+    const {response: sites} = await browser.runtime.sendMessage({function: "getData", params: ["disabledSites"]});
+    const list = document.getElementById('disabledSites');
+
+    document.getElementById('disabled_sites_empty').hidden = sites.length > 0;
+    list.replaceChildren(...sites.map(site => {
+        const entry = document.createElement('li');
+        const button = document.createElement('button');
+
+        button.type = "button";
+        button.className = "btn btn-danger btn-sm";
+        button.style.margin = "0 0.75em 0.5em 0";
+        button.textContent = translate('disabled_sites_remove');
+        button.setAttribute('aria-label', button.textContent + " " + site);
+        button.onclick = () => browser.runtime.sendMessage({
+            function: "setSiteStatus",
+            params: [site, true]
+        }).then(showDisabledSites).catch(handleError);
+
+        entry.append(button, site);
+        return entry;
+    }));
+}
+
+/**
  * Loads data from storage and saves into local variable.
  *
  * @param name data/variable name
@@ -229,6 +257,8 @@ function setText() {
     document.getElementById('importSettings').setAttribute('title', translate('setting_html_import_button_title'));
     injectText("referral_marketing_enabled", "referral_marketing_enabled");
     injectText("domain_blocking_enabled", "domain_blocking_enabled");
+    injectText("disabled_sites", "disabled_sites");
+    injectText("disabled_sites_empty", "disabled_sites_empty");
     document.getElementById('ping_blocking_enabled').innerHTML = translate('ping_blocking_enabled');
     document.getElementById('ping_blocking_enabled').setAttribute('title', translate('ping_blocking_enabled_title'));
     document.getElementById('eTag_filtering_enabled').innerHTML = translate('eTag_filtering_enabled');

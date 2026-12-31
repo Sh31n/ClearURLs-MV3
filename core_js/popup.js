@@ -155,6 +155,32 @@ function setSwitchButton(id, varname)
 }
 
 /**
+* Show the switch for the site of the current page, if it has one.
+*/
+async function initSiteSwitch()
+{
+    const [tab] = await browser.tabs.query({active: true, currentWindow: true});
+    const checkbox = document.getElementById('siteStatus');
+    const show = ({response}) => {
+        document.getElementById('site_section').hidden = !response;
+        if(!response) return;
+
+        checkbox.checked = response.enabled;
+        document.getElementById('site_name').textContent = response.site;
+    };
+
+    if(!tab || !tab.url) return;
+    show(await browser.runtime.sendMessage({function: "getSiteStatus", params: [tab.url]}));
+
+    checkbox.onchange = function() {
+        browser.runtime.sendMessage({
+            function: "setSiteStatus",
+            params: [tab.url, checkbox.checked]
+        }).then(show).catch(handleError);
+    };
+}
+
+/**
 * Initialize the donation dialog.
 */
 function initDonationDialog()
@@ -232,7 +258,8 @@ function resetGlobalCounter(){
             document.getElementById('settings').href = browser.runtime.getURL('./html/settings.html');
             document.getElementById('cleaning_tools').href = browser.runtime.getURL('./html/cleaningTool.html');
             setText();
-        });
+            return initSiteSwitch();
+        }).catch(handleError);
 })();
 
 /**
@@ -252,6 +279,7 @@ function setText()
     injectText('configs_switch_badges','popup_html_configs_switch_badges');
     injectText('configs_switch_log','popup_html_configs_switch_log');
     injectText('configs_switch_filter','popup_html_configs_switch_filter');
+    injectText('configs_switch_site','popup_html_configs_switch_site');
     injectText('configs_head','popup_html_configs_head');
     injectText('configs_switch_statistics','configs_switch_statistics');
     document.getElementById('donate').title = translate('donate_button');

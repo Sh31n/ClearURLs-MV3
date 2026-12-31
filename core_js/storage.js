@@ -163,6 +163,9 @@ function setData(key, value) {
         case "types":
             storage[key] = value.split(',');
             break;
+        case "disabledSites":
+            storage[key] = toSiteList(value);
+            break;
         case "logLimit":
             storage[key] = Math.max(0, Number(value));
             break;
@@ -227,6 +230,7 @@ function initSettings() {
     storage.pingBlocking = true;
     storage.eTagFiltering = false;
     storage.lastRuleCheck = 0;
+    storage.disabledSites = [];
 
     if (getBrowser() === "Firefox") {
         storage.types = ["font", "image", "imageset", "main_frame", "media", "object", "object_subrequest", "other", "script", "stylesheet", "sub_frame", "websocket", "xml_dtd", "xmlhttprequest", "xslt"];

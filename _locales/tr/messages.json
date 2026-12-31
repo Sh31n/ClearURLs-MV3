@@ -374,5 +374,33 @@
     "context_menu_enabled_title": {
         "message": "ileti",
         "description": "gerekli değil, sadece istisnaları önlemek için"
+    },
+    "popup_html_configs_switch_site": {
+        "message": "Bu sitede filtre",
+        "description": "Switch in the popup for the site of the current page."
+    },
+    "popup_html_configs_switch_site_title": {
+        "message": "Site düzgün çalışmıyorsa bunu kapatıp sayfayı yenileyin. Alt alan adları ve sayfanın yüklediği her şey de kapsanır.",
+        "description": "Tooltip of the switch in the popup for the site of the current page."
+    },
+    "disabled_sites": {
+        "message": "ClearURLs'ün kapalı olduğu siteler",
+        "description": "Heading of the list in the settings."
+    },
+    "disabled_sites_empty": {
+        "message": "Yok. Açılır penceredeki anahtar, açık olan sayfanın sitesini ekler.",
+        "description": "Shown in the settings if the list of sites is empty."
+    },
+    "disabled_sites_remove": {
+        "message": "Kaldır",
+        "description": "Button in the settings that removes a site from the list."
+    },
+    "redirect_html_target": {
+        "message": "Sayfa henüz açılmadı. Adresi:",
+        "description": "Shown on the page for redirections if the target does not open by itself."
+    },
+    "redirect_html_original": {
+        "message": "Hedef okunamadı. Bu bağlantı, izleme içerebilen özgün adresi açar:",
+        "description": "Shown on the page for redirections if the target is unknown."
     }
 }
