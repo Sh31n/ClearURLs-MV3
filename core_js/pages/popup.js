@@ -44,16 +44,6 @@ async function call(name, ...params) {
 }
 
 /**
- * Translate a string with the i18n API.
- *
- * @param {string} name Name of the attribute used for localization
- * @param {string} [placeholder]
- */
-function translate(name, placeholder) {
-    return browser.i18n.getMessage(name, placeholder);
-}
-
-/**
  * Set the translated text and, if there is one, the tooltip.
  */
 function injectText(id, name) {
@@ -168,10 +158,6 @@ async function resetStatistics() {
         byId("reset_counter_btn").textContent = translate("popup_html_statistics_reset_confirm");
         resetTimer = setTimeout(endQuestion, 4000);
     }
-}
-
-function handleError(error) {
-    console.error(`[ClearURLs] Error: ${error}`);
 }
 
 async function initPopup() {

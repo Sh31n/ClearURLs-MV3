@@ -113,17 +113,6 @@ function createRuleButton(text, rule, needsConfirmation) {
 }
 
 /**
-* Translate a string with the i18n API.
-*
-* @param {string} string           Name of the attribute used for localization
-* @param {string[]} placeholders   Array of placeholders
-*/
-function translate(string, ...placeholders)
-{
-    return browser.i18n.getMessage(string, placeholders);
-}
-
-/**
 * Set the text for the UI.
 */
 function setText()
@@ -134,8 +123,4 @@ function setText()
     document.getElementById('cleaning_tool_btn').textContent = translate('cleaning_tool_btn');
     document.getElementById('cleaning_tool_dirty_urls_label').textContent = translate('cleaning_tool_dirty_urls_label');
     document.getElementById('cleaning_tool_clean_urls_label').textContent = translate('cleaning_tool_clean_urls_label');
-}
-
-function handleError(error) {
-    console.log(`Error: ${error}`);
 }

@@ -108,16 +108,6 @@ function save() {
 }
 
 /**
- * Translate a string with the i18n API.
- *
- * @param {string} string           Name of the attribute used for localization
- * @param {string[]} placeholders   Array of placeholders
- */
-function translate(string, ...placeholders) {
-    return browser.i18n.getMessage(string, placeholders);
-}
-
-/**
  * Get the data.
  */
 function getData() {
@@ -159,20 +149,7 @@ function getData() {
             changeSwitchButton("pingBlocking", "pingBlocking");
             changeSwitchButton("eTagFiltering", "eTagFiltering");
         })
-        .then(() => {
-            /**
-             * Since Firefox 85, eTags can no longer be 
-             * used for tracking users over multiple sites.
-             */
-            browser.runtime.sendMessage({
-                function: "getBrowser",
-                params: []
-            }).then(resp => {
-                if(resp.response === "Firefox") {
-                    document.getElementById('etag_p').remove();
-                }
-            }, null);
-        }).catch(handleError);
+        .catch(handleError);
 }
 
 /**
@@ -248,9 +225,6 @@ async function loadData(name) {
             params: [name]
         }).then(data => {
             settings[name] = data.response;
-            if (document.querySelector('input[id=' + name + ']') == null) {
-                console.debug(name)
-            }
             document.querySelector('input[id=' + name + ']').value = data.response;
             resolve(data);
         }, handleError);
@@ -359,10 +333,6 @@ function handleResponse(message) {
     console.log(`Message from the background script:  ${message.response}`);
 }
 
-function handleError(error) {
-    console.log(`Error: ${error}`);
-}
-
 /**
  * Change the value of a switch button.
  * @param  {string} id        HTML id
@@ -376,13 +346,6 @@ function changeSwitchButton(id, storageID) {
             function: "setData",
             params: [storageID, element.checked]
         }).then(() => {
-            if (storageID === "globalStatus") {
-                browser.runtime.sendMessage({
-                    function: "changeIcon",
-                    params: []
-                }).catch(handleError);
-            }
-
             browser.runtime.sendMessage({
                 function: "saveOnExit",
                 params: []

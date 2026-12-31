@@ -21,13 +21,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 <html lang="en">
 <head>
     <title>Log from ClearURLs</title>
-    <!-- Required meta tags -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <link rel="icon" sizes="any" type="image/svg+xml" href="/img/clearurls.svg">
 
-    <!-- Bootstrap CSS -->
     <link rel="stylesheet" href="../css/bootstrap.min.css">
     <link rel="stylesheet" href="../css/datatables.min.css">
     <link rel="stylesheet" type="text/css" href="../css/core.css">
@@ -87,13 +85,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
                 <button type="button" id="export_log_btn"
                                  class="btn btn-success" title="Export the global log">
-                    <i class="fas fa-download"></i>
                     <span id="export_log_btn_text"></span>
                 </button>
 
                 <span id="import_log_btn"
                             class="btn btn-success fileinput-button" title="Import the global log">
-                    <i class="fas fa-upload"></i>
                     <span id="import_log_btn_text"></span>
                     <input type="file" name="file" id="importLog"/>
                 </span>
@@ -118,13 +114,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
         </div>
     </div>
 
-    <!-- Optional JavaScript -->
-    <!-- jQuery first, then Popper.js, then Bootstrap JS -->
-    <script src="../browser-polyfill.js"></script>
+    <script src="../core_js/pages/common.js"></script>
     <script src="../external_js/jquery-3.7.1.min.js"></script>
     <script src="../external_js/datatables.min.js"></script>
-    <script src="../core_js/save_file.js"></script>
-    <script src="../core_js/log.js"></script>
-    <script src="../core_js/write_version.js"></script>
+    <script src="../core_js/pages/log.js"></script>
 </body>
 </html>

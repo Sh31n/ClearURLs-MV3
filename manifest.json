@@ -278,7 +278,7 @@
         "http?://ipv6.google.com/search*"
       ],
       "js": [
-        "core_js/google_link_fix.js"
+        "core_js/content/google_link_fix.js"
       ],
       "run_at": "document_end"
     },
@@ -290,7 +290,7 @@
         "*://*.ya.ru/*"
       ],
       "js": [
-        "core_js/yandex_link_fix.js"
+        "core_js/content/yandex_link_fix.js"
       ],
       "run_at": "document_end"
     },
@@ -505,7 +505,7 @@
       ],
       "run_at": "document_end",
       "js": [
-        "core_js/google_link_fix_page.js"
+        "core_js/content/google_link_fix_page.js"
       ],
       "world": "MAIN"
     },
@@ -518,7 +518,7 @@
       ],
       "run_at": "document_end",
       "js": [
-        "core_js/yandex_link_fix_page.js"
+        "core_js/content/yandex_link_fix_page.js"
       ],
       "world": "MAIN"
     }

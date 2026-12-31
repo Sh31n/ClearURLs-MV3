@@ -16,14 +16,27 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-/*jshint esversion: 11 */
+/*jshint esversion: 6 */
 /*
-* Saves a file, for the pages with an export button. A link needs no permission.
+* This script is responsible for the blocked alert page.
 */
-function saveFile(blob, name) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+
+/**
+ * Set the text for the UI.
+ */
+function setText()
+{
+    document.title = translate('blocked_html_title');
+    document.getElementById('title').innerHTML = translate('blocked_html_title');
+    document.getElementById('body').innerHTML = translate('blocked_html_body');
+    document.getElementById('page').textContent = translate('blocked_html_button');
+
 }
+
+(function() {
+    setText();
+
+    // The browser appends the URL as it is, see rule_compiler.js.
+    const source = window.location.href.split("?source=").slice(1).join("?source=");
+    if (/^https?:/i.test(source)) document.getElementById('page').href = source;
+})();

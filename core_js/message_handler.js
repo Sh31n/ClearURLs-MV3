@@ -23,9 +23,7 @@
 
 const messageFunctions = {
     getData,
-    getBrowser,
     storageAsJSON,
-    changeIcon,
     setBadgedStatus,
     saveOnExit,
     getSiteStatus,

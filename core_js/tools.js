@@ -27,20 +27,6 @@ const enc = new TextEncoder();
 // Max amount of log entries to prevent performance issues
 const logThreshold = 5000;
 
-/*
-* To support Waterfox.
-*/
-Array.prototype.rmEmpty = function () {
-    return this.filter(v => v);
-};
-
-/*
-* To support Waterfox.
-*/
-Array.prototype.flatten = function () {
-    return this.reduce((a, b) => a.concat(b), []);
-};
-
 /**
  * Check if an object is empty.
  * @param  {Object}  obj
@@ -58,18 +44,6 @@ function isEmpty(obj) {
  */
 function translate(string, ...placeholders) {
     return browser.i18n.getMessage(string, placeholders);
-}
-
-/**
- * Check if it is an android device.
- * @return bool
- */
-async function checkOSAndroid() {
-    if (os === undefined || os === null || os === "") {
-        os = (await browser.runtime.getPlatformInfo()).os;
-    }
-
-    return os === "android";
 }
 
 /**
@@ -154,51 +128,18 @@ function increaseCleanedCounter() {
  * Change the icon.
  */
 function changeIcon() {
-    checkOSAndroid().then((res) => {
-        if (!res) {
-            if (storage.globalStatus) {
-                browser.action.setIcon({path: "/img/clearurls_128x128.png"}).catch(handleError);
-            } else {
-                browser.action.setIcon({path: "/img/clearurls_gray_128x128.png"}).catch(handleError);
-            }
-        }
-    });
+    const name = storage.globalStatus ? "clearurls_128x128" : "clearurls_gray_128x128";
+    browser.action.setIcon({path: `/img/${name}.png`}).catch(handleError);
 }
 
 /**
- * Get the badged status from the browser storage and put the value
- * into a local variable.
- *
+ * Set the color of the badge.
  */
 function setBadgedStatus() {
-    checkOSAndroid().then((res) => {
-        if (!res && storage.badgedStatus) {
-            let color = storage.badged_color;
-            if (storage.badged_color.charAt(0) !== '#')
-                color = '#' + storage.badged_color;
-            browser.action.setBadgeBackgroundColor({
-                'color': color
-            }).catch(handleError);
+    if (!storage.badgedStatus) return;
 
-            // Works only in Firefox: https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/browserAction/setBadgeTextColor#Browser_compatibility
-            if (getBrowser() === "Firefox") {
-                browser.action.setBadgeTextColor({
-                    color: "#FFFFFF"
-                }).catch(handleError);
-            }
-        }
-    });
-}
-
-/**
- * Check for browser.
- */
-function getBrowser() {
-    if (typeof InstallTrigger !== 'undefined') {
-        return "Firefox";
-    } else {
-        return "Chrome";
-    }
+    const color = storage.badged_color;
+    browser.action.setBadgeBackgroundColor({color: color.startsWith("#") ? color : "#" + color}).catch(handleError);
 }
 
 function handleError(error) {
@@ -255,24 +196,6 @@ async function sha256(message) {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
 
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * Returns an URLSearchParams as string.
- * Does handle spaces correctly.
- */
-function urlSearchParamsToString(searchParams) {
-    const rtn = []
-
-    searchParams.forEach((value, key) => {
-        if (value) {
-            rtn.push(key + '=' + encodeURIComponent(value))
-        } else {
-            rtn.push(key)
-        }
-    })
-
-    return rtn.join('&')
 }
 
 /**

@@ -233,7 +233,7 @@ async function openRedirectPage(search, answers) {
       runtime: { sendMessage: () => { const answer = answers[Math.min(asked++, answers.length - 1)]; return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer); } },
     },
   });
-  for (const file of ['core_js/bypass.js', 'core_js/redirect.js']) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
+  for (const file of ['core_js/bypass.js', 'core_js/pages/redirect.js']) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
   for (const [, fn] of timers.sort((a, b) => a[0] - b[0])) { fn(); await new Promise(setImmediate); }
   return { opened, elements, document, sessionRules, asked: () => asked };
 }

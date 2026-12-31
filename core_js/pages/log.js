@@ -137,16 +137,6 @@ function importGlobalLog(evt) {
 })();
 
 /**
-* Translate a string with the i18n API.
-*
-* @param {string} string Name of the attribute used for localization
-*/
-function translate(string)
-{
-    return browser.i18n.getMessage(string);
-}
-
-/**
  * Set the text for the UI.
  */
 function setText()
@@ -163,8 +153,4 @@ function setText()
     document.getElementById('export_log_btn').setAttribute('title', translate('log_html_export_button_title'));
     document.getElementById('import_log_btn_text').textContent = translate('log_html_import_button');
     document.getElementById('importLog').setAttribute('title', translate('log_html_import_button_title'));
-}
-
-function handleError(error) {
-    console.log(`Error: ${error}`);
 }

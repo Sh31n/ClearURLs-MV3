@@ -27,7 +27,6 @@ function startWithStorage(disk, read = context => context.getData('referralMarke
       console: { log() {} },
       handleError: reject,
       isEmpty: value => Object.getOwnPropertyNames(value).length === 0,
-      getBrowser: () => 'Chrome',
       translate: key => key,
       start: () => resolve(read(context)),
       isStorageAvailable: () => true,

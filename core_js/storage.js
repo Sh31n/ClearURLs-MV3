@@ -135,14 +135,6 @@ function getData(key) {
 }
 
 /**
- * Return the entire storage object.
- * @return {Object}
- */
-function getEntireData() {
-    return storage;
-}
-
-/**
  * Save the value under the key on the RAM.
  *
  * Note: To store the data on the hard disk, one of
@@ -268,13 +260,8 @@ function initSettings() {
     storage.disabledSites = [];
     storage.ownRules = [];
 
-    if (getBrowser() === "Firefox") {
-        storage.types = ["font", "image", "imageset", "main_frame", "media", "object", "object_subrequest", "other", "script", "stylesheet", "sub_frame", "websocket", "xml_dtd", "xmlhttprequest", "xslt"];
-        storage.pingRequestTypes = ["ping", "beacon"];
-    } else if (getBrowser() === "Chrome") {
-        storage.types = ["main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "ping", "csp_report", "media", "websocket", "other"];
-        storage.pingRequestTypes = ["ping"];
-    }
+    storage.types = ["main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "ping", "csp_report", "media", "websocket", "other"];
+    storage.pingRequestTypes = ["ping"];
 }
 
 /**

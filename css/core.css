@@ -59,34 +59,7 @@ table {
     font-size: 10px;
 }
 
-.brand {
-    font-size: 17px;
-}
-
 .navbar-margin {
     margin-top: 0;
     margin-bottom: 10px;
-}
-
-#log_section {
-    margin-bottom: 8px;
-}
-
-.btn-default {
-    color: #333;
-    background-color: #fff;
-    border-color: #ccc
-}
-
-.btn-default.focus,
-.btn-default:focus {
-    color: #333;
-    background-color: #e6e6e6;
-    border-color: #8c8c8c
-}
-
-.btn-default:hover {
-    color: #333;
-    background-color: #e6e6e6;
-    border-color: #adadad
 }

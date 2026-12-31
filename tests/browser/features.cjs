@@ -180,14 +180,14 @@ const groups = {
       await sleep(300);
       assert.equal(await badge(b, 'https://b.example/'), '');
     });
-    await b.send('getBrowser'); // opens a page of the add-on
+    await b.send('getData', 'theme'); // opens a page of the add-on
     await check('counters are saved and survive a stop of the service worker', async () => {
       await page.goto('https://c.example/?gclid=1');
       await until(() => badge(b, 'https://c.example/'), '1');
       await sleep(3500);
       const before = await storage(b, 'cleanedCounter');
       assert.equal(before, 4);
-      await b.send('getBrowser');
+      await b.send('getData', 'theme');
       const session = await b.context.newCDPSession(b.ui);
       await session.send('ServiceWorker.enable');
       await session.send('ServiceWorker.stopAllWorkers');
@@ -225,7 +225,7 @@ const groups = {
   },
 
   async interface(b) {
-    await b.send('getBrowser');
+    await b.send('getData', 'theme');
     const id = new URL(b.ui.url()).host;
     const errors = [];
     const openPage = async name => {
@@ -374,7 +374,7 @@ const groups = {
     await check('settings: switches change the network rules', async () => {
       const settings = await openPage('settings.html');
       if (process.env.SHOTS) await settings.screenshot({ path: process.env.SHOTS + '/settings.png', fullPage: true });
-      const toggle = async name => { const old = (await b.send('getData', name)).response; await settings.evaluate(name => document.getElementById(name).click(), name); await until(async () => (await b.send('getData', name)).response, !old); await b.send('getBrowser'); };
+      const toggle = async name => { const old = (await b.send('getData', name)).response; await settings.evaluate(name => document.getElementById(name).click(), name); await until(async () => (await b.send('getData', name)).response, !old); await b.send('getData', 'theme'); };
       const product = 'https://www.amazon.com/dp/B0?tag=ex-20&th=1';
       assert.equal(await served(product), 'https://www.amazon.com/dp/B0?tag=ex-20');
       await toggle('referralMarketing');
@@ -422,7 +422,7 @@ const groups = {
         ClearURLsData: JSON.stringify({ providers: { one: { urlPattern: '^https?:\\/\\/a\\.example', rules: ['imported'] } } }), log: '{"log":[]}' }));
       const settings = await openPage('settings.html');
       await Promise.all([settings.waitForEvent('load'), settings.setInputFiles('#importSettings', file)]);
-      await b.send('getBrowser');
+      await b.send('getData', 'theme');
       fs.rmSync(file);
       assert.equal(await served('https://a.example/?mtm_zz=1&imported=2'), 'https://a.example/?mtm_zz=1');
       assert.equal(await storage(b, 'cleanedCounter'), 1234);
@@ -606,7 +606,7 @@ const groups = {
   },
 
   async sites(b) {
-    await b.send('getBrowser');
+    await b.send('getData', 'theme');
     const id = new URL(b.ui.url()).host;
     const page = await b.context.newPage();
     const load = async (url, wanted) => { b.requests.length = 0; await page.goto(url).catch(() => {}); if (wanted) await until(() => b.requests.map(r => r.url).sort(), [...wanted].sort()); return b.requests.map(r => r.url); };
@@ -619,7 +619,7 @@ const groups = {
       await sleep(300);
       return popup;
     };
-    const toggle = async (popup, sites) => { await popup.evaluate(() => document.getElementById('siteStatus').click()); await until(() => storage(b, 'disabledSites'), sites); await b.send('getBrowser'); };
+    const toggle = async (popup, sites) => { await popup.evaluate(() => document.getElementById('siteStatus').click()); await until(() => storage(b, 'disabledSites'), sites); await b.send('getData', 'theme'); };
     const ON = ['https://www.off.example/page?id=1', 'https://cdn.example/i', 'https://frame.example/f', 'https://deep.example/d'];
     const OFF = ['https://www.off.example/page?mtm_zz=1&id=1', 'https://cdn.example/i?mtm_zz=1', 'https://frame.example/f?mtm_zz=1', 'https://deep.example/d?mtm_zz=1'];
 
@@ -707,14 +707,14 @@ const groups = {
       assert.deepEqual(exported.disabledSites, ['192.168.1.5', 'off.example', 'second.example']);
       for (let left = 2; left >= 0; left--) { await settings.click('#disabledSites button'); await until(async () => (await names()).length, left); }
       assert.equal(await settings.isVisible('#disabled_sites_empty'), true);
-      await b.send('getBrowser');
+      await b.send('getData', 'theme');
       await load(OFF[0], ON);
       const file = require('node:path').join(require('node:os').tmpdir(), `ClearURLs-sites-${process.pid}.conf`);
       fs.writeFileSync(file, JSON.stringify({ disabledSites: [...exported.disabledSites, 'https://x y/', 7, '<b>'] }));
       await Promise.all([settings.waitForEvent('load'), settings.setInputFiles('#importSettings', file)]);
       fs.rmSync(file);
       await until(names, ['192.168.1.5', 'off.example', 'second.example']);
-      await b.send('getBrowser');
+      await b.send('getData', 'theme');
       await load(OFF[0], OFF);
       const popup = await popupFor('https://deep.off.example/');
       assert.equal(await popup.isChecked('#siteStatus'), false);

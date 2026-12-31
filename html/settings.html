@@ -21,24 +21,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 <html lang="en">
 <head>
     <title>Settings from ClearURLs</title>
-    <!-- Required meta tags -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <link rel="icon" sizes="any" type="image/svg+xml" href="/img/clearurls.svg">
 
-    <!-- Bootstrap CSS -->
     <link rel="stylesheet" href="../css/bootstrap.min.css">
     <link rel="stylesheet" type="text/css" href="../css/switchButtons.css">
     <link rel="stylesheet" type="text/css" href="../css/core.css">
     <link rel="stylesheet" href="../css/pickr.nano.min.css">
     <link rel="stylesheet" type="text/css" href="../css/settings.css">
     <style>
-        td {
-            word-wrap: break-word;
-            max-width: 200px;
-        }
-
         .fileinput-button {
             position: relative;
             overflow: hidden;
@@ -78,13 +71,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
                     <button type="button" id="export_settings_btn"
                             class="btn btn-success" title="Export the settings">
-                        <i class="fas fa-download"></i>
                         <span id="export_settings_btn_text"></span>
                     </button>
 
                     <span id="import_settings_btn"
                           class="btn btn-success fileinput-button" title="Import the settings">
-                    <i class="fas fa-upload"></i>
                     <span id="import_settings_btn_text"></span>
                     <input type="file" name="file" id="importSettings"/>
                 </span>
@@ -185,11 +176,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
                 </p>
         </main>
 
-        <!-- Optional JavaScript -->
-        <script src="../browser-polyfill.js"></script>
+        <script src="../core_js/pages/common.js"></script>
         <script src="../external_js/pickr.min.js"></script>
-        <script src="../core_js/save_file.js"></script>
-        <script src="../core_js/settings.js"></script>
-        <script src="../core_js/write_version.js"></script>
+        <script src="../core_js/pages/settings.js"></script>
     </body>
     </html>
