@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadAddon } = require('./helpers/addon.cjs');
+const { loadAddon, createContext } = require('./helpers/addon.cjs');
 
 // The rules of this version together with the catalog that is delivered with it.
 const rules = JSON.parse(fs.readFileSync(path.join(__dirname, '../rules/data.minify.json'), 'utf8'));
@@ -129,4 +129,17 @@ test('logins, signed URLs, searches, shares and shop pages stay as they are', as
     'https://www.reddit.com/search/?q=a&type=posts&sort=new', 'https://www.tiktok.com/search?q=a&t=1',
     'https://b.example/list?page=2&sort=price&from=2026-01-01&to=2026-02-01&source=a&cid=3&c=4&t=5&id=6',
   ]) assert.equal(clean(url), url);
+});
+
+test('two sites that overlap have an order, so that the browser uses the rules of both', () => {
+  const { context } = createContext({ extraRules: true });
+  const providers = Object.entries(context.withExtraRules(rules.providers))
+    .filter(([, provider]) => provider.urlPattern !== '.*' && !provider.completeProvider && provider.rules?.length)
+    .map(([name, { urlPattern }]) => ({ name, expression: new RegExp(urlPattern, 'i'), samples: Array.from(context.getSamplesOrNone(urlPattern)) }));
+  const isInside = (a, b) => a.samples.every(sample => b.expression.test(sample));
+  const wrong = [];
+  for (const a of providers) for (const b of providers) {
+    if (a !== b && a.samples.some(sample => b.expression.test(sample)) && !isInside(a, b) && !isInside(b, a)) wrong.push(`${a.name} | ${b.name}`);
+  }
+  assert.deepEqual(wrong, []);
 });

@@ -508,6 +508,24 @@ const groups = {
         return answers.filter(Boolean);
       }), []);
     });
+    await check('the browser has a network rule for every site and every name of the extra rules', async () => {
+      assert.deepEqual(await b.run(async () => {
+        const supported = async regex => (await chrome.declarativeNetRequest.isRegexSupported({ regex, isCaseSensitive: false, requireCapturing: true })).isSupported;
+        const known = withExtraRules(storage.ClearURLsData.providers);
+        const missing = [];
+        for (const [name, extra] of Object.entries(EXTRA_RULES.providers)) {
+          const pattern = known[name].urlPattern;
+          const base = pattern === '.*' ? '[^?#]*' : getQueryBase(pattern);
+          for (const regex of [pattern, ...(extra.exceptions || [])]) if (!(await supported(regex))) missing.push(name + ': ' + regex);
+          for (const rule of [...(extra.rules || []), ...(extra.referralMarketing || [])]) {
+            // Names that can be listed one by one do not need an expression.
+            if (pattern !== '.*' && listMatches(parseRegExp(rule))) continue;
+            if (!(await packNames(base, [asRawName(rule)], supported)).length) missing.push(name + ': ' + rule);
+          }
+        }
+        return missing;
+      }), []);
+    });
     await check('wrappers of large sites, and pages of the same sites without a detour', async () => {
       const target = 'https://b.example/a?b=1', t = encodeURIComponent(target);
       for (const url of [`https://steamcommunity.com/linkfilter/?u=${t}`, `https://l.threads.com/?u=${t}&e=x`, `https://www.bing.com/ck/a?!&&p=a&u=a1${Buffer.from(target).toString('base64url')}&ntb=1`,

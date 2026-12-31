@@ -26,8 +26,9 @@
 * Names that other sites use for something else are only here for the site where they are tracking.
 * Chosen and written by hand. No list of another project is copied.
 *
-* The browser must be able to use each redirection as a network rule, or every page of the site
-* takes the detour over html/redirect.html. tests/browser/features.cjs checks that.
+* The browser refuses expressions that need too much memory. A redirection without a network rule
+* sends every page of the site over html/redirect.html, a name or a site without one is not cleaned
+* before the request. Therefore long lists are split. tests/browser/features.cjs checks all of them.
 */
 
 /**
@@ -67,13 +68,16 @@ const EXTRA_RULES = {
                 "guccounter", "guce_referrer(?:_sig)?",
                 // Branch, AppsFlyer, Adjust. Names that say what an app has to open are not here.
                 "_branch_match_id", "_branch_referrer",
-                "af_(?:ad|ad_id|adset|adset_id|c_id|channel|click_lookback|siteid|sub[1-5]|sub_siteid|viewthrough_lookback|xp)",
+                "af_(?:ad|ad_id|adset|adset_id|c_id|channel)", "af_(?:click_lookback|siteid|sub[1-5]|sub_siteid)",
+                "af_(?:viewthrough_lookback|xp)",
                 "is_retargeting", "adjust_(?:adgroup|campaign|creative|label|referrer|tracker|tracker_limit)",
                 "adj_(?:adgroup|campaign|creative|label)", "gps_adid",
                 // HubSpot
                 "_hsmi", "hsa_(?:acc|ad|cam|grp|kw|la|mt|net|ol|src|tgt|ver)",
                 // Piano (AT Internet, Cxense)
-                "at_(?:audience|campaign|campaign_type|channel|creation|custom[0-9]+|detail_placement|emailtype|format|general_placement|identifier|link|link_id|link_origin|link_type|medium|network|platform|ptr_name|bbc_team|recipient_id|recipient_list|send_date|term|type|variant)",
+                "at_(?:audience|campaign|campaign_type|channel|creation)", "at_(?:custom[0-9]+|detail_placement|emailtype|format)",
+                "at_(?:general_placement|identifier|link|link_id)", "at_(?:link_origin|link_type|medium|network|platform)",
+                "at_(?:ptr_name|bbc_team|recipient_id|recipient_list)", "at_(?:send_date|term|type|variant)",
                 "xtor", "cx_(?:artPos|click|recsOrder|recsWidget)",
                 // Matomo and Piwik
                 "(?:pk|piwik)_(?:campaign|cid|content|cpn|keyword|kwd|medium|source|vid)",
@@ -95,7 +99,8 @@ const EXTRA_RULES = {
                 // Segmentify, Personaclick, Mindbox, myTarget, NewsBreak, DPG Media, AD EBiS and other advertising systems
                 "_sgm_(?:action|campaign|pinned|source|term)", "personaclick_(?:input|search)_query",
                 "mindbox-(?:click-id|message-key)", "mt_(?:adset|campaign|click_id|creative|link_id|medium|network|sub[1-5])",
-                "nb_(?:adid|aname|asize|atype|cid|expid_meta|mtype|partner_name|partner_shared_id|pid|placement|platform|product_sku)",
+                "nb_(?:adid|aname|asize|atype|cid|expid_meta)", "nb_(?:mtype|partner_name|partner_shared_id)",
+                "nb_(?:pid|placement|platform|product_sku)",
                 "dpg_(?:campaign|content|medium|source)", "ebis(?:AdID|Other[1-5])", "adsterra_(?:clid|placement_id)",
                 "aiad_clid", "unicorn_click_id", "rtkcid", "uclick(?:hash)?", "bemobdata", "_zucks_suid", "famad_xuid", "erid",
                 "spot_im_redirect_source", "analytics_(?:context|trace_id)",
@@ -377,12 +382,16 @@ const EXTRA_RULES = {
             urlPattern: onSites("dailymail.co.uk", "dailymail.com"),
             rules: ["ito"]
         },
-        "Conde Nast": {
-            urlPattern: onSites("wired.com", "newyorker.com", "vogue.com", "gq.com", "vanityfair.com", "bonappetit.com",
-                "arstechnica.com", "pitchfork.com", "architecturaldigest.com", "teenvogue.com", "allure.com", "self.com",
-                "glamour.com", "epicurious.com", "cntraveler.com", "them.us"),
+        // Conde Nast, in parts because the browser refuses long expressions.
+        ...Object.fromEntries([
+            ["wired.com", "newyorker.com", "vogue.com", "gq.com"],
+            ["vanityfair.com", "bonappetit.com", "arstechnica.com", "pitchfork.com"],
+            ["architecturaldigest.com", "teenvogue.com", "allure.com", "self.com"],
+            ["glamour.com", "epicurious.com", "cntraveler.com", "them.us"]
+        ].map((hosts, i) => ["Conde Nast " + (i + 1), {
+            urlPattern: onSites(...hosts),
             rules: ["bxid", "cndid", "esrc", "hash[abc]", "mbid"]
-        },
+        }])),
         techcrunch: {
             urlPattern: onSites("techcrunch.com"),
             rules: ["tpcc"]

@@ -580,9 +580,15 @@ async function compileNetworkRules(options, isRegexSupported, getURL) {
     return rules;
 }
 
+/**
+ * Samples as URLs: a host alone gets the "/" that the browser always adds. Without it, a pattern
+ * that ends after the host does not count as part of one that ends with "/".
+ */
 function getSamplesOrNone(pattern) {
     try {
-        return getSamples(pattern);
+        const expression = new RegExp(pattern, "i");
+        return getSamples(pattern).map(sample =>
+            /^https?:\/\/[^/?#]+$/.test(sample) && expression.test(sample + "/") ? sample + "/" : sample);
     } catch (error) {
         return [];
     }
