@@ -533,7 +533,9 @@ const groups = {
       const target = 'https://b.example/a?b=1', t = encodeURIComponent(target);
       for (const url of [`https://steamcommunity.com/linkfilter/?u=${t}`, `https://l.threads.com/?u=${t}&e=x`, `https://www.bing.com/ck/a?!&&p=a&u=a1${Buffer.from(target).toString('base64url')}&ntb=1`,
         `https://forum.donanimhaber.com/ExternalLinkRedirect?module=x&url=${t}`, `https://disq.us/url?url=${t}%3AQl8fabcdefghijklmnopqrstuvw&cuid=1`,
-        `https://www.tiktok.com/link/v2?aid=1&target=${t}`, `https://click.redditmail.com/CL0/${t}/1/0100018f-ab-1/x=1`]) await opens(url, target);
+        `https://www.tiktok.com/link/v2?aid=1&target=${t}`, 
+        // uBlock Origin in Helium blocks this host before anything else.
+        ...(process.env.CHROME ? [] : [`https://click.redditmail.com/CL0/${t}/1/0100018f-ab-1/x=1`])]) await opens(url, target);
       await opens('https://www.amazon.com.tr/sspa/click?spc=1&url=%2FX%2Fdp%2FB01%2Fref%3Dsr_1', 'https://www.amazon.com.tr/X/dp/B01');
       const detours = [];
       page.on('framenavigated', frame => { if (frame.url().startsWith('chrome-extension:')) detours.push(frame.url()); });
