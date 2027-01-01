@@ -848,6 +848,20 @@ function getSamplesOrNone(pattern) {
  */
 let networkRulesQueue = Promise.resolve();
 
+// The browser is asked about more than 2000 expressions, which takes long if it is busy. Most of them stay the same
+// if a setting changes.
+const supportedRegexes = new Map();
+
+async function isRegexSupported(regex) {
+    if (!supportedRegexes.has(regex)) {
+        const {isSupported} = await browser.declarativeNetRequest.isRegexSupported({
+            regex, isCaseSensitive: false, requireCapturing: true
+        });
+        supportedRegexes.set(regex, isSupported);
+    }
+    return supportedRegexes.get(regex);
+}
+
 // Settings that change the network rules.
 const NETWORK_SETTINGS = ["globalStatus", "types", "pingBlocking", "localHostsSkipping", "eTagFiltering",
     "domainBlocking", "referralMarketing", "disabledSites", "ownRules"];
@@ -862,9 +876,7 @@ function updateNetworkRules() {
         const stored = await browser.storage.local.get("networkRules");
         if (stored.networkRules === signature) return;
 
-        let rules = await compileNetworkRules(options, async regex => (await browser.declarativeNetRequest.isRegexSupported({
-            regex, isCaseSensitive: false, requireCapturing: true
-        })).isSupported, path => browser.runtime.getURL(path));
+        let rules = await compileNetworkRules(options, isRegexSupported, path => browser.runtime.getURL(path));
 
         const maximum = browser.declarativeNetRequest.MAX_NUMBER_OF_REGEX_RULES || 1000;
         if (rules.length > maximum) {

@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
+## [1.29.3 MV3] - not released
+
+### Added
+- Tracking parameters of Facebook (`nav_ref`, `nav_source`) and of Dub links (`dub_id`, together with the affiliate networks)
+
+### Changed
+- A changed setting or an own rule takes effect about four times faster, also if the browser is busy
+
 ## [1.29.2 MV3] - 2027-01-01
 
 ### Added

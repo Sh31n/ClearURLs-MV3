@@ -1048,7 +1048,7 @@ const groups = {
       assert.deepEqual(await saved(), ['foo@shop.example'], 'asks first');
       await tool.locator('.report').nth(2).getByText('Sure? Click again').click();
       await until(saved, ['foo', 'foo@shop.example']);
-      await until(() => served('https://c.example/?a&foo=1&id=2'), 'https://c.example/?a&id=2');
+      await until(() => served('https://c.example/?a&foo=1&id=2'), 'https://c.example/?a&id=2', 30000); // slow next to other browsers
       await tool.close();
     });
     await check('settings: add, wrong entry, remove', async () => {

@@ -8,7 +8,7 @@ It uses the same [rules](https://docs.clearurls.xyz) from the same server, and h
 
 ## Install
 
-1. Download the zip from [Releases](https://github.com/Sh31n/clearurls-mv3/releases) and unpack it into a folder that you keep.
+1. Download the zip from [Releases](https://github.com/Sh31n/ClearURLs-MV3/releases) and unpack it into a folder that you keep.
 2. Open `chrome://extensions` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder.
 

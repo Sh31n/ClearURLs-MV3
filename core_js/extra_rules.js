@@ -107,9 +107,9 @@ const EXTRA_RULES = {
                 // Other endings of the usual campaign names
                 "utm_[a-z0-9_-]+", "(?:int|itm)_(?:audience|campaign|channel|content|medium|source|term)"
             ],
-            // Affiliate networks: CJ, Impact, Awin, ShareASale, Rakuten, Tradedoubler, Admitad, Ascend, Partnerize, Refersion
+            // Affiliate networks: CJ, Impact, Awin, ShareASale, Rakuten, Tradedoubler, Admitad, Ascend, Partnerize, Refersion, Dub
             referralMarketing: ["cjevent", "cjdata", "irclickid", "irgwc", "ir_(?:adid|campaignid|partnerid)", "awc", "zanpid",
-                "sscid", "ran(?:EAID|MID|SiteID)", "tduid", "admitad_uid", "pjclid", "x-clickref", "rfsn(?:_cn)?",
+                "sscid", "ran(?:EAID|MID|SiteID)", "tduid", "dub_id", "admitad_uid", "pjclid", "x-clickref", "rfsn(?:_cn)?",
                 "external_click_id"],
             exceptions: [
                 // The server adds the parameters again, so the page never opens: ClearURLs/Rules 360 and 356.
@@ -267,7 +267,7 @@ const EXTRA_RULES = {
         // Social networks, video and music
         facebook: {
             urlPattern: onSites("facebook.com"),
-            rules: ["rdid", "share_url", "extid", "acontext", "external_ref", "gd_impression_id", "store_visit_source"],
+            rules: ["rdid", "share_url", "extid", "nav_(?:ref|source)", "acontext", "external_ref", "gd_impression_id", "store_visit_source"],
             // Files need eav and paipv: ClearURLs/Rules 357.
             exceptions: ["^https?:\\/\\/(?:[a-z0-9-]+\\.)*?facebook\\.com\\/download\\/"]
         },

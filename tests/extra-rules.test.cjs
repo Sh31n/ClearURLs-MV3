@@ -83,6 +83,7 @@ const dirty = [
   ['https://open.spotify.com/track/1?si=x&pi=y&dlsi=z&context=spotify%3Aalbum', 'https://open.spotify.com/track/1?context=spotify%3Aalbum'],
   ['https://www.instagram.com/p/1/?igsh=x&ig_rid=y&img_index=2', 'https://www.instagram.com/p/1/?img_index=2'],
   ['https://www.facebook.com/photo?fbid=1&set=a.2&rdid=x&share_url=y', 'https://www.facebook.com/photo?fbid=1&set=a.2'],
+  ['https://www.facebook.com/NASA/?nav_ref=a&nav_source=b&sk=about', 'https://www.facebook.com/NASA/?sk=about'],
   ['https://www.linkedin.com/posts/a?utm_source=share&rcm=x', 'https://www.linkedin.com/posts/a'],
   ['https://www.tumblr.com/a/1?source=share', 'https://www.tumblr.com/a/1'],
   ['https://www.tiktok.com/@a/video/1?_r=1&share_region=TR&social_share_type=0', 'https://www.tiktok.com/@a/video/1'],
@@ -104,7 +105,7 @@ test('tracking of single sites and of advertising systems is removed', async () 
 });
 
 test('affiliate networks only if the user does not allow them', async () => {
-  const url = 'https://shop.example/p?id=1&awc=1_2&sscid=x&tduid=y&ranSiteID=z';
+  const url = 'https://shop.example/p?id=1&awc=1_2&sscid=x&tduid=y&ranSiteID=z&dub_id=w';
   assert.equal((await load({ referralMarketing: true })).clean(url), url);
   assert.equal((await load({ referralMarketing: false })).clean(url), 'https://shop.example/p?id=1');
 });
@@ -128,7 +129,8 @@ test('logins, signed URLs, searches, shares and shop pages stay as they are', as
     'https://slack.com/oauth/v2/authorize?client_id=1&scope=a&state=b&redirect_uri=c',
     'https://b.example/cb?code=1&state=2&scope=a&session_state=3&iss=x',
     'https://s3.example/f?X-Amz-Signature=abc&utm_source=1', 'https://b.example/f?sig=abc&epik=1',
-    'https://www.google.com/search?q=a+b&tbm=isch', 'https://translate.google.com/translate?u=https%3A%2F%2Fb.example&sl=tr&tl=en&client=search', 'https://www.bing.com/search?q=a&first=11', 'https://duckduckgo.com/?q=a&ia=web',
+    'https://www.google.com/search?q=a+b&tbm=isch', 'https://www.google.com/search?q=a&start=10&sa=N',
+    'https://business.facebook.com/business/loginpage/?next=https%3A%2F%2Fbusiness.facebook.com%2F&config_ref=a&context_ref=1', 'https://translate.google.com/translate?u=https%3A%2F%2Fb.example&sl=tr&tl=en&client=search', 'https://www.bing.com/search?q=a&first=11', 'https://duckduckgo.com/?q=a&ia=web',
     'https://yandex.com.tr/search/?text=a', 'https://www.youtube.com/results?search_query=a', 'https://x.com/search?q=a&f=live',
     'https://www.trendyol.com/sr?q=a&wc=1&sst=BEST_SELLER', 'https://www.hepsiburada.com/ara?q=a&siralama=coksatan',
     'https://www.sahibinden.com/arama?query_text=a&price_min=1&sorting=date_desc',
