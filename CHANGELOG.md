@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
-## [1.29.4 MV3] - not released
+## [1.29.4 MV3] - 2027-01-01
 
 ### Added
 - Redirections in frames, images and scripts are also opened if the target is the whole query, a part of the path or in front of a checksum: href.li, Amazon mail links (awstrack.me), Disqus, DeviantArt, GovDelivery, DoubleClick
