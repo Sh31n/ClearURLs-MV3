@@ -35,7 +35,7 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 
 - **Language:** English only.
 - **Popup:** a new layout in the old colours, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
-- **Redirections in frames, images and scripts** are followed if the target is a complete address in one parameter, which is the usual form. A frame whose target has more than 13 escaped characters goes over the redirecting site, because the browser stops a frame after 20 steps. The target is decoded once, the original decodes it as often as it can.
+- **Redirections in frames, images and scripts** are followed if the target is a complete address in one parameter, which is the usual form. A frame whose address has more than 16 escaped characters goes over the redirecting site, because the browser stops a frame after 20 steps. The target is decoded once, the original decodes it as often as it can.
 - **Fields behind "#"** are never sent to a server. About 40 usual names, such as `utm_source`, `fbclid` and `xtor`, are removed before the page can read them, the others right after it has opened.
 - **Detectable:** a site that knows the ID of this add-on can find out that it is installed, because two of its pages have to be reachable from the web.
 
