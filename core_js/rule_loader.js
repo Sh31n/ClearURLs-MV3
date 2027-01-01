@@ -88,3 +88,13 @@ function checkForNewRulesIfDue() {
     const age = Date.now() - storage.lastRuleCheck;
     if (age > RULE_CHECK_INTERVAL || age < 0) return checkForNewRules();
 }
+
+/**
+ * The browser applies the network rules and starts the scripts for web pages by itself, so the add-on
+ * would not notice if they were lost. This looks at each start of the service worker whether the browser
+ * still has them, and makes them again if not. The original tested itself once a minute instead.
+ */
+async function checkBrowserState() {
+    await checkContentScripts();
+    await updateNetworkRules();
+}

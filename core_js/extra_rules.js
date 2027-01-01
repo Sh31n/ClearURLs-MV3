@@ -296,11 +296,9 @@ const EXTRA_RULES = {
             urlPattern: onSites("twitter.com"),
             rules: ["cxt"]
         },
-        // The catalog only knows twitter.com. Same names and exception as there.
         "x.com": {
             urlPattern: onSites("x.com"),
-            rules: ["(?:ref_?)?src", "s", "cn", "ref_url", "t", "cxt"],
-            exceptions: ["^https?:\\/\\/(?:www\\.)?x\\.com\\/i\\/redirect"]
+            rules: ["cxt"]
         },
         LinkedIn: {
             urlPattern: onSites("linkedin.com"),

@@ -70,6 +70,7 @@ function setText() {
     injectText("loggingPage", "popup_html_log_head");
     injectText("cleaning_tools", "popup_html_cleaning_tool");
     injectText("settings", "popup_html_settings");
+    byId("stored").textContent = translate("popup_html_stored");
 }
 
 function showTheme(theme) {

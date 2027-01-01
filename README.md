@@ -16,9 +16,9 @@ It needs Chromium 128 or later. It is not in the Chrome Web Store and does not u
 
 ## How it works
 
-In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 740 at the moment (the browser allows 1000 of this kind), and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
+In Manifest V3 an extension cannot change a request while it is on its way. The add-on translates the ClearURLs rules into rules for the browser (`core_js/rule_compiler.js`), about 770 at the moment (the browser allows 1000 of this kind), and the browser applies them before a request is sent. This also works while the add-on itself is asleep.
 
-Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request. If the target does not open within a few seconds, the page shows the address as a link. Frames, images and scripts cannot use such a page. There the rules read the target themselves, one escaped character after the other, before anything is sent.
+Tracking redirections such as `google.com/url?q=...` lead to a small page of the add-on that reads the target and goes there. The redirecting site gets no request. If the target does not open within a few seconds, the page shows the address as a link. Frames, images and scripts cannot use such a page. There the rules read the target themselves, a few escaped characters at a time, before anything is sent.
 
 ## Additions
 
@@ -35,9 +35,11 @@ Tracking redirections such as `google.com/url?q=...` lead to a small page of the
 
 - **Language:** English only.
 - **Popup:** a new layout in the old colours, dark or light. The donation dialog and the state of the rules are not in it. The rules are still updated once a day. To support the author, see [the original](https://github.com/ClearURLs/Addon).
-- **Redirections in frames, images and scripts** are followed if the target is a complete address in one parameter, which is the usual form. A frame whose address has more than 16 escaped characters goes over the redirecting site, because the browser stops a frame after 20 steps. The target is decoded once, the original decodes it as often as it can.
+- **Redirections in frames, images and scripts** are followed if the target is a complete address with `http` or `https`. Targets in Base64 (Bing) or without `https://` are only read for pages. A frame with a very long target (more than 14 escaped `/`, 10 `=` or 10 `&`, for example) goes over the redirecting site, because the browser stops a frame after 20 steps. The target is decoded once, the original decodes it as often as it can.
 - **Fields behind "#"** are never sent to a server. About 40 usual names, such as `utm_source`, `fbclid` and `xtor`, are removed before the page can read them, the others right after it has opened.
-- **Detectable:** a site that knows the ID of this add-on can find out that it is installed, because two of its pages have to be reachable from the web.
+- **WebSocket addresses** (`wss://`) are not cleaned. Chromium ignores redirections of them, for this add-on as well as for one like the original.
+- **ETag filter:** it hides the header from the scripts of a page. Chromium still sends the value of a stored file back to the site that it came from, whatever an add-on does with the header. Only switching off the cache would prevent that. The cache is separate for each site, so the value does not follow you from one site to another.
+- **No watchdog:** the original tests itself every minute. Here the browser applies the rules, and the add-on looks at each start of its service worker whether the browser still has all of them.
 
 ## Permissions
 

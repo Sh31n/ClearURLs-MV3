@@ -41,7 +41,7 @@ function observeRequest(request) {
 }
 
 function countRequest(request) {
-    if (request.url.includes(DECODE_MARK)) return; // on the way to the target of a redirection
+    if (request.url.includes(DECODE_MARK) || request.url.includes(DECODE_MARK_PERCENT)) return; // on the way to the target of a redirection
 
     const finalUrl = observedRequests.get(request.requestId);
     if (finalUrl !== undefined) {

@@ -22,7 +22,90 @@ const badge = (b, url) => b.run(async url => {
   return tab ? chrome.action.getBadgeText({ tabId: tab.id }) : 'no tab';
 }, url);
 
+const stopWorker = async b => {
+  const session = await b.context.newCDPSession(b.ui);
+  await session.send('ServiceWorker.enable');
+  await session.send('ServiceWorker.stopAllWorkers');
+  await sleep(300);
+};
+
 const groups = {
+  async state(b) {
+    const page = await b.context.newPage();
+    await b.send('getData', 'theme'); // opens a page of the add-on
+    const id = new URL(b.ui.url()).host;
+    const count = () => b.ui.evaluate(async () => [(await chrome.declarativeNetRequest.getDynamicRules()).length,
+      (await chrome.scripting.getRegisteredContentScripts()).length]);
+
+    await check('lost network rules and scripts are made again at the next start of the service worker', async () => {
+      const all = await count();
+      assert.ok(all[0] > 700 && all[1] === 5, all.join());
+      for (const lost of [Infinity, 1]) {
+        await b.ui.evaluate(async lost => {
+          const ids = (await chrome.declarativeNetRequest.getDynamicRules()).map(rule => rule.id).slice(0, lost);
+          await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ids });
+          const scripts = (await chrome.scripting.getRegisteredContentScripts()).map(script => script.id).slice(0, lost);
+          await chrome.scripting.unregisterContentScripts({ ids: scripts });
+        }, lost);
+        assert.notDeepEqual(await count(), all);
+        await stopWorker(b);
+        await page.goto('https://a.example/start'); // any request starts the service worker
+        await until(count, all, 30000);
+        await page.goto('https://a.example/?utm_source=1&a=2');
+        assert.equal(page.url(), 'https://a.example/?a=2');
+      }
+    });
+    await check('a start of the service worker does not make the rules again', async () => {
+      const ms = await b.ui.evaluate(async () => {
+        const start = performance.now();
+        await chrome.declarativeNetRequest.getDynamicRules();
+        return performance.now() - start;
+      });
+      console.log('     reading all rules:', Math.round(ms), 'ms');
+      let changes = 0;
+      await stopWorker(b);
+      await b.ui.evaluate(() => { window.changes = 0; chrome.storage.onChanged.addListener(c => { if (c.networkRules) window.changes++; }); });
+      await page.goto('https://a.example/start');
+      await sleep(1500);
+      changes = await b.ui.evaluate(() => window.changes);
+      assert.equal(changes, 0);
+    });
+    await check('a web page cannot find the add-on by its pages', async () => {
+      await page.goto('https://a.example/');
+      const look = file => page.evaluate(async url => {
+        const fetched = await fetch(url).then(response => response.status, () => 'closed');
+        const image = await new Promise(resolve => { const i = new Image(); i.onload = () => resolve('open'); i.onerror = () => resolve('closed'); i.src = url; });
+        const frame = document.createElement('iframe');
+        frame.src = url;
+        await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
+        return [fetched, image, frame.contentWindow.length];
+      }, file);
+      const missing = await look(`chrome-extension://${'a'.repeat(32)}/html/redirect.html`);
+      for (const file of ['html/redirect.html', 'html/siteBlockedAlert.html', 'html/popup.html', 'manifest.json', 'img/clearurls.svg']) {
+        assert.deepEqual(await look(`chrome-extension://${id}/${file}`), missing, file);
+      }
+      assert.equal(page.frames().some(frame => /redirect|Blocked/.test(frame.url())), false);
+    });
+    await check('the page for blocked sites can be reloaded, and opened with back and forward', async () => {
+      await page.goto('https://a.example/one');
+      const blocked = 'https://test.clearurls.xyz/void/block.svg?a=1';
+      await page.goto(blocked).catch(() => {});
+      const isOpen = async () => [page.url().endsWith('/html/siteBlockedAlert.html?source=' + blocked), await page.getAttribute('#page', 'href')];
+      await until(isOpen, [true, blocked]);
+      await page.reload();
+      await until(isOpen, [true, blocked]);
+      await page.goBack();
+      assert.equal(page.url(), 'https://a.example/one');
+      await page.goForward();
+      await until(isOpen, [true, blocked]);
+    });
+    await check('the network rules do not depend on the address of this session', async () => {
+      const pages = await b.ui.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules())
+        .map(rule => rule.action.redirect?.regexSubstitution).filter(text => text?.startsWith('chrome-extension:')));
+      assert.ok(pages.length > 5);
+      assert.deepEqual([...new Set(pages.map(text => new URL(text).host))], [id]);
+    });
+  },
   async pages(b) {
     const page = await b.context.newPage();
     const open = async url => { b.requests.length = 0; await page.goto(url).catch(() => {}); };
@@ -167,6 +250,14 @@ const groups = {
       assert.deepEqual(await all(wrap('https://b.example')), Array(5).fill('https://b.example/'));
       await page.evaluate(url => { document.body.innerHTML = `<iframe src="${url}"></iframe>`; }, wrap('https://b.example/f?a=1#part=%20x&utm_source=1'));
       await until(() => page.frames()[1]?.url(), 'https://b.example/f?a=1#part=%20x');
+      // Several characters at once, or the browser would stop the frame: as many as possible of each.
+      const usual = 'https://b.example/' + 'x/'.repeat(10) + '@+++,,,;$::?' + 'a=1&'.repeat(8) + 'b=%25%25%25%25';
+      assert.deepEqual(await all(wrap(usual + '&utm_source=1')), Array(5).fill(usual));
+      // The target as the whole query, as a part of the path and in front of a checksum.
+      for (const url of ['https://href.li/?https://b.example/c?d=1&e=2', 'https://a.awstrack.me/L0/https:%2F%2Fb.example%2Fc%3Fd=1%26e=2/1/0100/sig=3',
+        'https://disq.us/url?url=https%3A%2F%2Fb.example%2Fc%3Fd%3D1%26e%3D2%3Ahash&cuid=1']) {
+        assert.deepEqual(await all(url), Array(5).fill('https://b.example/c?d=1&e=2'), url);
+      }
       // The browser stops a frame after 20 steps, so a long target goes over the wrapper as before.
       const long = wrap('https://b.example/' + 'x/'.repeat(40));
       // uBlock Origin in Helium opens the target of such a frame itself.
@@ -621,6 +712,15 @@ const groups = {
     await check('number of rules', async () => {
       const [all, regex] = await b.run(async () => { const r = await chrome.declarativeNetRequest.getDynamicRules(); return [r.length, r.filter(x => x.condition.regexFilter).length]; });
       console.log(`     ${all} network rules, ${regex} with a regular expression`);
+      // An expression that is too long for the browser is left out.
+      assert.deepEqual(await b.run(async () => {
+        const warnings = [];
+        const warn = console.warn;
+        console.warn = (...text) => warnings.push(text.join(' '));
+        const options = Object.fromEntries(NETWORK_SETTINGS.map(key => [key, storage[key]]));
+        try { await compileNetworkRules(options, isRegexSupported, getPageURL); } finally { console.warn = warn; }
+        return warnings;
+      }), []);
       assert.ok(regex < 800, `${regex} regular expressions`);
     });
     await check('the browser can use every redirection of the extra rules', async () => {
@@ -1107,9 +1207,10 @@ const groups = {
     await check('200 rules fit, the others keep working', async () => {
       await b.send('setData', 'ownRules', Array.from({ length: 250 }, (_, i) => `own${i}@site${i}.example`));
       assert.equal((await saved()).length, 200);
-      const count = await b.run(async () => (await chrome.declarativeNetRequest.getDynamicRules()).length);
-      console.log(`     ${count} network rules with 200 own rules`);
-      assert.ok(count < 1000);
+      const [all, count] = await b.run(async () => { const r = await chrome.declarativeNetRequest.getDynamicRules(); return [r.length, r.filter(x => x.condition.regexFilter).length]; });
+      console.log(`     ${all} network rules with 200 own rules, ${count} with a regular expression`);
+      // The browser only limits those with an expression.
+      assert.ok(count < 1000, `${count} regular expressions`);
       assert.equal(await served('https://site99.example/?own99=1&mtm_zz=2&k=3'), 'https://site99.example/?k=3');
       await b.send('setData', 'ownRules', []);
     });
@@ -1128,7 +1229,7 @@ const groups = {
         return "self.onactivate = event => event.waitUntil(clients.claim()); self.onfetch = event => { if (event.request.mode === 'navigate') event.respondWith(new Response('from the worker', { headers: { 'content-type': 'text/html' } })); };";
       }
       if (url.startsWith('https://early.example/')) return '<!doctype html><script>window.seen = location.hash</script><title>test</title><body>ok';
-      if (url === 'https://csp.example/') response.setHeader('content-security-policy', "default-src 'self' https://www.google.com https://b.example");
+      if (url === 'https://csp.example/') response.setHeader('content-security-policy', "default-src 'self' https://www.google.com https://b.example https://href.li https://a.awstrack.me https://disq.us");
       if (url === 'https://www.ssa.gov/myaccount') { response.statusCode = 302; response.setHeader('location', url + '?utm_source=again'); return ''; }
       if (url.startsWith('https://www.off.example/')) return '<!doctype html><title>test</title><body><img src="https://cdn.example/i?mtm_zz=1"><iframe src="https://frame.example/f?mtm_zz=1"></iframe>';
       if (url.startsWith('https://frame.example/')) return '<!doctype html><title>test</title><body><img src="https://deep.example/d?mtm_zz=1">';

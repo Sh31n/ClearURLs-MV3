@@ -297,6 +297,10 @@
         "message": " ",
         "description": "not needed, only to prevent exceptions"
     },
+    "popup_html_stored": {
+        "message": "Log and statistics stay on this computer.",
+        "description": "Small text at the bottom of the popup."
+    },
     "popup_html_configs_switch_site": {
         "message": "Filter on this site",
         "description": "Switch in the popup for the site of the current page."

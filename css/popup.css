@@ -70,6 +70,7 @@ button:active, .button:active { background: var(--line); }
 .primary:hover, .primary:active { background: #0069d9; border-color: #0062cc; }
 #reset_counter_btn { background: var(--red); border-color: var(--red); }
 #reset_counter_btn:hover, #reset_counter_btn:active { background: #c82333; border-color: #bd2130; }
+#stored { margin: 8px 0 0; color: var(--soft); font-size: 11px; text-align: center; }
 .buttons.odd > :last-child { grid-column: 1 / -1; }
 
 .slider {

@@ -76,6 +76,7 @@ const EMBEDDED_TARGETS = ['https://target.example', 'https://target.example/%25/
           pages.set(new URL(wrapped).href, name);
           for (const other of target === 'zz' ? [] : [TARGET, ...EMBEDDED_TARGETS]) {
             const embedded = url.replace('TARGETMARK', encodeURIComponent(other));
+            if (!new RegExp(provider.urlPattern, 'i').test(embedded)) continue; // a redirection for any host
             put('embedded', embedded);
             targets.set(new URL(embedded.replace(/^http:/, 'https:')).href.split('#')[0], new URL(other).href);
           }
@@ -123,13 +124,10 @@ const EMBEDDED_TARGETS = ['https://target.example', 'https://target.example/%25/
   list.forEach((url, i) => {
     const kind = fetches.get(url);
     const expected = expectedFetch(targets.get(url) ?? url);
-    // Known limit: sites with an exception that depends on a parameter.
-    // A target without "https://", in Base64 or with more than one parameter is only read for pages.
+    // Known limit: a target without "https://" is only read for pages.
     const isLeft = results[i].split('?')[0] === url.split('?')[0] && !expected.startsWith(new URL(url).origin);
-    const limit = kind === 'exception' || isLeft;
-    const state = expected === results[i] ? 'same'
-      : limit && (isLeft || results[i].startsWith(expected.split('?')[0]) && results[i].length > expected.length) ? 'known limit' : 'DIFFERENT';
-    if (isLeft && state === 'known limit') limits.add(url.slice(0, 90));
+    const state = expected === results[i] ? 'same' : isLeft && kind === 'clean' ? 'known limit' : 'DIFFERENT';
+    if (state === 'known limit') limits.add(url.slice(0, 90));
     (count[kind] ??= {})[state] = (count[kind][state] || 0) + 1;
     if (state === 'DIFFERENT') wrong.push(`${kind}\n  url      ${url}\n  original ${expected}\n  browser  ${results[i]}`);
   });

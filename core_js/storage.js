@@ -364,4 +364,4 @@ browser.runtime.onInstalled.addListener(handleStartup);
 browser.runtime.onStartup.addListener(handleStartup);
 
 // The browser can stay open for days.
-ready.then(checkForNewRulesIfDue);
+ready.then(checkBrowserState).then(checkForNewRulesIfDue).catch(handleError);

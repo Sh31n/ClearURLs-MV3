@@ -62,6 +62,15 @@ function getContentScripts() {
     return scripts;
 }
 
+/**
+ * Register the scripts again if the browser has others than it should have.
+ */
+async function checkContentScripts() {
+    await contentScriptsQueue;
+    const getIds = scripts => scripts.map(({id}) => id).sort().join();
+    if (getIds(await browser.scripting.getRegisteredContentScripts()) !== getIds(getContentScripts())) await updateContentScripts();
+}
+
 function updateContentScripts() {
     contentScriptsQueue = contentScriptsQueue.then(async () => {
         const old = await browser.scripting.getRegisteredContentScripts();

@@ -14,7 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Compatibility note
 - Require Firefox >= 98
 
-## [1.29.3 MV3] - not released
+## [1.29.4 MV3] - not released
+
+### Added
+- Redirections in frames, images and scripts are also opened if the target is the whole query, a part of the path or in front of a checksum: href.li, Amazon mail links (awstrack.me), Disqus, DeviantArt, GovDelivery, DoubleClick
+- Much longer targets are opened directly in frames
+- If the browser loses the network rules or the scripts for web pages, they are made again at the next start of the service worker
+- The popup says that the log and the statistics stay on the computer
+
+### Changed
+- A site can no longer find out that the add-on is installed by looking for its pages
+
+### Fixed
+- Own parameters of onet.pl are removed next to `utm_campaign`, and `cn` of www.x.com/i/redirect, both as in the original
+- With very many own rules, some rules for single sites were left out although there was space for them
+
+## [1.29.3 MV3] - not released on its own, contained in 1.29.4
 
 ### Added
 - Tracking parameters of Facebook (`nav_ref`, `nav_source`) and of Dub links (`dub_id`, together with the affiliate networks)

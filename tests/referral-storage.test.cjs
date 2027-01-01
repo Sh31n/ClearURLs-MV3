@@ -30,7 +30,7 @@ function startWithStorage(disk, read = context => context.getData('referralMarke
       translate: key => key,
       start: () => resolve(read(context)),
       isStorageAvailable: () => true,
-      checkForNewRulesIfDue() {},
+      checkForNewRulesIfDue() {}, checkBrowserState() {},
     });
     vm.runInContext(source, context, { filename: 'core_js/storage.js' });
   });
